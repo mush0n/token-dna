@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TokenDNA · Report</title>
+<title>TokenDNA · {{if .Web}}Fee checker{{else}}Report{{end}}</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#241d38,transparent 62%),#0c0c13;color:#fcfaff;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -64,18 +64,65 @@ mask-image:radial-gradient(ellipse at var(--x) var(--y),black,transparent 66%)}
 }
 @media(max-width:400px){.coin{width:32px;height:32px}}
 @media print{body,.card{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card{break-inside:avoid}}
+.search{max-width:740px;margin:32px auto 26px;text-align:center}
+.search h1{font-weight:650;letter-spacing:-.055em;margin-bottom:18px}
+.search h1 span{color:#f5a4da}
+form{display:flex;gap:6px;padding:6px;border-radius:18px;border:1px solid #ffffff30;background:#161421;box-shadow:0 8px 30px #0003}
+form:focus-within{border-color:#f5a4da}
+input,button{font:inherit;border:none}
+input{min-width:0;flex:1;background:none;color:white;padding:0 12px;outline:none}
+input::placeholder{color:#a59db7}
+button{padding:13px 21px;border-radius:13px;background:#ffabd9;color:#310f27;font-weight:700;cursor:pointer}
+button:hover{background:#ffc6e6}button:disabled{opacity:.7}
+nav{margin:12px auto;display:flex;justify-content:center;gap:5px;flex-wrap:wrap;align-items:center;color:#bcb2ce;font-size:13px}
+nav a{padding:4px 10px;color:#ddd7ed;text-decoration:none;border:1px solid #ffffff21;border-radius:20px}
+nav a:hover,nav a[aria-current]{background:#f6aadd22;border-color:#f6aadd88;color:#ffccec}
+.network{font-size:13px;color:#dfd8ef}
+.web section{border-top:1px solid #ffffff1c;padding:18px 0;display:flex;gap:6px 18px;align-items:center;flex-wrap:wrap}
+.web section h1{font-size:21px;letter-spacing:-.03em}
+.web section p{margin:0;font-size:14px}
+.web .tag{font:12px ui-monospace,monospace;color:#ffc5e7;margin-left:auto}
+@media(max-width:600px){.search{margin:22px auto}button{padding:12px;font-size:13px}input{font-size:16px;padding:0 4px}nav{font-size:12px}.web .tag{margin:0}.web section{gap:8px}.network{font-size:11px}}
 </style>
 </head>
 <body><main>
-<header><b>Token<span>DNA</span></b>{{with .R.Snapshot}}<code title="{{.Address}}">{{short .Address}}</code>{{else}}{{if .R.Source}}Local Solidity{{else}}Fixture replay{{end}}{{end}}</header>
-<article>
+<header><b>Token<span>DNA</span></b>{{if .Web}}<div class="network">BNB Chain · {{.Web.Network}}</div>{{else}}{{with .R.Snapshot}}<code title="{{.Address}}">{{short .Address}}</code>{{else}}{{if .R.Source}}Local Solidity{{else}}Fixture replay{{end}}{{end}}{{end}}</header>
+{{with .Web}}
+<div class="search">
+<h1>Check <span>token fees</span></h1>
+<form method="get" action="/">
+<input aria-label="BSC token address" type="text" name="token" value="{{.Address}}" placeholder="Paste BSC token address" required pattern="0x[0-9a-fA-F]{40}" title="0x followed by 40 hexadecimal characters" autocomplete="off" spellcheck="false">
+<button>Check fees</button>
+</form>
+<nav aria-label="Recorded examples">Examples
+<a href="/?demo=bib" {{if eq .Demo "bib"}}aria-current="page"{{end}}>BIB</a>
+<a href="/?demo=buy" {{if eq .Demo "buy"}}aria-current="page"{{end}}>Buy failed</a>
+<a href="/?demo=sell" {{if eq .Demo "sell"}}aria-current="page"{{end}}>Sell failed</a>
+<a href="/?demo=transfer" {{if eq .Demo "transfer"}}aria-current="page"{{end}}>Transfer failed</a>
+</nav>
+<p role="status" class="warn">{{.Error}}</p>
+</div>
+<script>
+const form=document.querySelector('form'), button=form.querySelector('button');
+form.token.addEventListener('input',()=>{form.token.value=form.token.value.trim()});
+form.addEventListener('submit',()=>{
+ button.disabled=true;button.textContent='Checking…';
+ document.querySelector('[role=status]').textContent='Finding pairs and measuring fees…';
+ document.querySelector('article').hidden=true;
+});
+addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+</script>
+{{end}}
+<article {{if .Web}}class="web"{{end}}>
+{{if not (and .Web .Web.Error)}}
 {{with .R.Snapshot}}
 {{$token := or .Symbol (short .Address)}}
 <section>
 <h1>{{$token}}{{if and .Name (ne .Name .Symbol)}} · {{.Name}}{{end}}</h1>
-<p>BNB Smart Chain · PancakeSwap V2</p>
+{{if $.Web}}<code title="{{.Address}}">{{short .Address}}</code>{{else}}<p>BNB Smart Chain · PancakeSwap V2</p>{{end}}
 {{with .Comparison}}
 <p>{{if eq .Status "DIFFERENT"}}Fees vary by pair{{else if eq .Status "SAME"}}Measured fees match{{else}}Too few measurements{{end}} · {{.Measured}} measured{{if .Unknown}} · <span class="warn">{{.Unknown}} unresolved</span>{{end}}</p>
+{{if $.Web}}<span class="tag">{{if $.Web.Demo}}Recorded example{{else}}PancakeSwap V2{{end}}</span>{{end}}
 {{if or .Discovery.Failed .Discovery.Omitted (eq .Discovery.Status "UNAVAILABLE") (eq .Discovery.Status "PARTIAL") (and .Index (or .Index.Truncated (ne .Index.Status "READY")))}}<p class="warn">Partial coverage</p>{{end}}
 </section>
 {{template "deck" $.R.Snapshot}}
@@ -103,7 +150,7 @@ mask-image:radial-gradient(ellipse at var(--x) var(--y),black,transparent 66%)}
 {{range .R.Findings}}<p>{{.ID}} · {{.Status}} · Activation {{.Activation}}</p>{{end}}</details>
 {{end}}
 <details><summary>Raw JSON</summary><pre>{{.Data}}</pre></details>
-</article></main>
+{{end}}</article></main>
 {{if .R.Snapshot}}<script>
 const motion = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
 for (const card of document.querySelectorAll('.card')) {

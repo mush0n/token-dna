@@ -1,0 +1,168 @@
+{
+  "Version": "1",
+  "Findings": [
+    {
+      "ID": "POOL_BURN_ON_SELL",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "UNBOUNDED_TAX",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "SELL_RESTRICTION",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "ASSET_WITHDRAW_PRIVILEGE",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "DEPLOYER_APPROVAL",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "CUSTOM_LP_ACCOUNTING",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "PERSISTENT_PRIVILEGE",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "LP_DIVIDEND",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    }
+  ],
+  "Fingerprint": "????????",
+  "Snapshot": {
+    "Name": "BIB",
+    "Symbol": "BIB",
+    "Decimals": 18,
+    "Comparison": {
+      "Discovery": {
+        "FromBlock": 139646440,
+        "ToBlock": 139646440,
+        "Status": "WINDOW_SCANNED",
+        "Completed": 2,
+        "Failed": 0,
+        "Found": 0,
+        "Omitted": 0
+      },
+      "Amount": "10000",
+      "Status": "DIFFERENT",
+      "Verified": 3,
+      "Measured": 3,
+      "Unknown": 0,
+      "Spread": {
+        "BuyBPS": 200,
+        "SellBPS": 200,
+        "ReferenceBPS": 0
+      },
+      "Pairs": [
+        {
+          "Source": "getPair",
+          "Symbol": "WBNB",
+          "Quote": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+          "Pair": "0x1e6063857722f81fd8967f119881f7be3475a428",
+          "PairStatus": "VERIFIED",
+          "Fees": {
+            "Validator": "0xe1aafe462382e8ca01f8e06b42f04e65fe2fd2cb",
+            "Amount": "10000",
+            "Status": "MEASURED",
+            "Codes": [
+              0
+            ],
+            "Rates": {
+              "BuyBPS": 0,
+              "SellBPS": 0,
+              "ReferenceBPS": 0
+            }
+          }
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "USDT",
+          "Quote": "0x55d398326f99059ff775485246999027b3197955",
+          "Pair": "0x1eb23c1f06856d57bc769520cf12e9a21cb65140",
+          "PairStatus": "VERIFIED",
+          "Fees": {
+            "Validator": "0xe1aafe462382e8ca01f8e06b42f04e65fe2fd2cb",
+            "Amount": "10000",
+            "Status": "MEASURED",
+            "Codes": [
+              0
+            ],
+            "Rates": {
+              "BuyBPS": 200,
+              "SellBPS": 200,
+              "ReferenceBPS": 0
+            }
+          }
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "USDC",
+          "Quote": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "BUSD",
+          "Quote": "0xe9e7cea3dedca5984780bafc599bd69add087d56",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "FDUSD",
+          "Quote": "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "CAKE",
+          "Quote": "0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82",
+          "Pair": "0x276d2c4441d8f71b88b0fbb9014c7790e332a0ae",
+          "PairStatus": "VERIFIED",
+          "Fees": {
+            "Validator": "0xe1aafe462382e8ca01f8e06b42f04e65fe2fd2cb",
+            "Amount": "10000",
+            "Status": "MEASURED",
+            "Codes": [
+              0
+            ],
+            "Rates": {
+              "BuyBPS": 0,
+              "SellBPS": 0,
+              "ReferenceBPS": 0
+            }
+          }
+        }
+      ]
+    },
+    "Verification": null,
+    "TotalSupply": "50000000000000000000000000",
+    "PairBalance": "",
+    "PairReserve": "",
+    "ChainID": 56,
+    "Address": "0x3cb20d96e866d128bc469a6e66505d46d7f9baba",
+    "Quote": "",
+    "Block": "0x852d5e8",
+    "BlockHash": "0x5aad4a7bab5184bee9d9bdc56606bf7bc696d5db9ddcb9aee57b1dd7a153de53",
+    "CodeSHA256": "8d6ea20c863b14f1a43347c667c8e189de06c98a25035e5085031cb5f7f69b1a",
+    "Factory": "0xca143ce32fe78f1f7019d7d551a6402fc5350c73",
+    "Pair": "",
+    "PairStatus": ""
+  }
+}

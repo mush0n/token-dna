@@ -1,0 +1,165 @@
+{
+  "Version": "1",
+  "Findings": [
+    {
+      "ID": "POOL_BURN_ON_SELL",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "UNBOUNDED_TAX",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "SELL_RESTRICTION",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "ASSET_WITHDRAW_PRIVILEGE",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "DEPLOYER_APPROVAL",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "CUSTOM_LP_ACCOUNTING",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "PERSISTENT_PRIVILEGE",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    },
+    {
+      "ID": "LP_DIVIDEND",
+      "Status": "UNKNOWN",
+      "Activation": "UNKNOWN"
+    }
+  ],
+  "Fingerprint": "????????",
+  "Snapshot": {
+    "Name": "Demo Alpha",
+    "Symbol": "ALPHA",
+    "Decimals": 18,
+    "Comparison": {
+      "Discovery": {
+        "FromBlock": 139648391,
+        "ToBlock": 139648391,
+        "Status": "WINDOW_SCANNED",
+        "Completed": 2,
+        "Failed": 0,
+        "Found": 0,
+        "Omitted": 0
+      },
+      "Amount": "10000",
+      "Status": "INSUFFICIENT_DATA",
+      "Verified": 2,
+      "Measured": 1,
+      "Unknown": 1,
+      "Pairs": [
+        {
+          "Source": "getPair",
+          "Symbol": "WBNB",
+          "Quote": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "USDT",
+          "Quote": "0x55d398326f99059ff775485246999027b3197955",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "USDC",
+          "Quote": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "BUSD",
+          "Quote": "0xe9e7cea3dedca5984780bafc599bd69add087d56",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "FDUSD",
+          "Quote": "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "CAKE",
+          "Quote": "0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82",
+          "Pair": "",
+          "PairStatus": "ABSENT"
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "BETA",
+          "Quote": "0x5f6decd2438eea8966dc63edaa7a55c3ffb01a52",
+          "Pair": "0xf895e76b652c7e9abe7cd9b565d3dbe84e7e2927",
+          "PairStatus": "VERIFIED",
+          "Fees": {
+            "Validator": "0xe1aafe462382e8ca01f8e06b42f04e65fe2fd2cb",
+            "Amount": "10000",
+            "Status": "MEASURED",
+            "Codes": [
+              0
+            ],
+            "Rates": {
+              "BuyBPS": 0,
+              "SellBPS": 0,
+              "ReferenceBPS": 0
+            }
+          }
+        },
+        {
+          "Source": "getPair",
+          "Symbol": "GAMMA",
+          "Quote": "0xe483193989c749ee44ad8244a49b12b318d30dcb",
+          "Pair": "0x6ea6e7ffbaa9135ec3bfd27c4bda87b2ff478250",
+          "PairStatus": "VERIFIED",
+          "Fees": {
+            "Partial": {
+              "BuyBPS": 200,
+              "SellBPS": null,
+              "ReferenceBPS": 0
+            },
+            "Validator": "0xe1aafe462382e8ca01f8e06b42f04e65fe2fd2cb",
+            "Amount": "10000",
+            "Status": "TRANSFER_FAILED",
+            "Reason": "Transfer back to pool failed",
+            "Codes": [
+              6
+            ]
+          }
+        }
+      ]
+    },
+    "Verification": null,
+    "TotalSupply": "2000000000000000000",
+    "PairBalance": "",
+    "PairReserve": "",
+    "ChainID": 56,
+    "Address": "0xe25337668a3e208bdb529fa36a7f72ef7f8a6a67",
+    "Quote": "",
+    "Block": "0x852dd87",
+    "BlockHash": "0x834595a2459827ee7f50d3b477cd21195a074fe1ec7d8bdf5467d9635f2b0967",
+    "CodeSHA256": "113dffa14487c0d139c1e6b4828f0df865bc494f10ad9ee14b8d2104ab53862c",
+    "Factory": "0xca143ce32fe78f1f7019d7d551a6402fc5350c73",
+    "Pair": "",
+    "PairStatus": ""
+  }
+}

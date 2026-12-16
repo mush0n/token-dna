@@ -13,6 +13,7 @@ import (
 func Handler() http.Handler {
 	mux := http.NewServeMux()
 	slot := make(chan struct{}, 1)
+	mux.HandleFunc("GET /{$}", home(slot))
 	for route, mode := range map[string]string{"POST /v1/scans": "source", "POST /v1/replays": "replay", "GET /v1/bsc/{address}": "bsc", "GET /v1/bsc/{address}/compare": "compare"} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, q *http.Request) {
 			if mode == "source" && q.Header.Get("Content-Type") != "application/octet-stream" {

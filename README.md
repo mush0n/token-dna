@@ -2,6 +2,16 @@
 
 TokenDNA reads BSC token and pool balances, traces a **pool burn on sell** pattern in local Solidity, and replays eight behavior rules against synthetic observations.
 
+## Fee checker
+
+Run `go run . serve` and open [TokenDNA](http://127.0.0.1:18761/). The Go server renders the page and serves the API. The default BIB example is a saved fork result. The three failure examples use simulated tokens.
+
+To check a token on a local BSC fork, start `python3 tests/e2e/bsc_fork.py --serve` instead. See the [fork setup](tests/e2e/README.md). Paste a token address and select **Check fees** to compare PancakeSwap V2 pairs. Unresolved pairs have no confirmed fee measurement.
+
+For an existing fork, set `BSC_RPC_URL` and `BSC_TOKEN_VALIDATOR` before starting the Go server.
+
+## Analysis modes
+
 | Input | Evidence | Supported findings |
 |---|---|---|
 | BSC token address | Pinned bytecode, source metadata, supply, V2 pair, balances and reserves | Optional V2 fee measurement. All eight behavior rules remain unknown. |

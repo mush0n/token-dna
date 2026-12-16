@@ -47,3 +47,7 @@ Follow the [database setup](../../docs/indexer.md) and export TOKENDNA_DATABASE_
 ## Transfer failures
 
 The suite uses Anvil with Cancun rules to avoid additional historical state reads by newer hardforks. Set E2E_FAILURE_DIR to an existing folder to save all five comparison reports. On BSC fork 139648329, the local mock token produced codes 5, 6, 7, [6, 7] and finally 0 after restoring transfers. The assertions compare CLI, API and card output. These controlled failure cases do not describe deployed token behavior.
+
+## Interactive web mode
+
+Run `python3 tests/e2e/bsc_fork.py --serve` with the prerequisites above. The script starts Anvil, deploys the validator locally and launches the Go web server at [TokenDNA](http://127.0.0.1:18761/). Leave the terminal open while checking tokens. Press Ctrl+C to stop both processes. Restart to select a fresh fork block.

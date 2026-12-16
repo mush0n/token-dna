@@ -22,3 +22,22 @@ func TestReports(t *testing.T) {
 		}
 	}
 }
+
+func TestFeeChecker(t *testing.T) {
+	t.Setenv("BSC_TOKEN_VALIDATOR", "")
+	h := Handler()
+	for path, want := range map[string]string{
+		"/":               "Recorded example",
+		"/?demo=buy":      `<span>Buy</span><b class="failed">Failed`,
+		"/?demo=sell":     `<span>Sell</span><b class="failed">Failed`,
+		"/?demo=transfer": `<span>Transfer</span><b class="failed">Failed`,
+		"/?token=%3Cscript%3Ealert(1)%3C/script%3E": "Fee checks need a validator",
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, want) || !strings.Contains(body, "Check fees") || strings.Contains(body, "<script>alert(1)") {
+			t.Errorf("%s: expected safe page with %q, got status %d", path, want, w.Code)
+		}
+	}
+}

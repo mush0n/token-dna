@@ -344,6 +344,7 @@ def suite(binary, port, validator, block):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--serve", action="store_true", help="serve the local fee checker with Anvil")
     parser.add_argument("--compare", metavar="TOKEN", help="compare one token on a disposable fork")
     parser.add_argument("--amount", default=AMOUNT, help="raw units for --compare")
     parser.add_argument("--html", action="store_true", help="emit an HTML comparison")
@@ -363,7 +364,14 @@ def main():
                      "--fork-url",UPSTREAM,"--fork-block-number",height,"--accounts","1",stdout=sp.DEVNULL) as proc:
             ready(proc,port)
             validator, block = deploy(port, bytecode)
-            if options.compare:
+            if options.serve:
+                env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator,
+                           TOKENDNA_FORK_BLOCK=str(height))
+                with running(binary, "serve", env=env) as web:
+                    ready(web, 18761)
+                    print("TokenDNA http://127.0.0.1:18761", flush=True)
+                    web.wait()
+            elif options.compare:
                 flags = ["-html"] if options.html else []
                 env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator)
                 sp.run([binary, *flags, "-amount", options.amount, "compare", options.compare], env=env, check=True)
