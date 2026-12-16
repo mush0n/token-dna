@@ -141,10 +141,13 @@ def event_suite(binary, port, env):
            cwd=DETECTOR, check=True, stdout=sys.stderr)
     artifact = DETECTOR / "out/MockFeeOnTransferToken.sol/MockFeeOnTransferToken.json"
     code = json.loads(artifact.read_text())["bytecode"]["object"]
-    args = output("cast", "abi-encode", "f(string,string,uint256,uint256,uint256)",
-                  "Local", "LOCAL", "0", "0", "0")
-    low, token, high = sorted(local_tx(port, sender, code + args[2:])["contractAddress"]
-                              for _ in range(3))
+    symbols = {}
+    for symbol in ("ALPHA", "BETA", "GAMMA"):
+        args = output("cast", "abi-encode", "f(string,string,uint256,uint256,uint256)",
+                      "Demo " + symbol.title(), symbol, "0", "0", "0")
+        address = local_tx(port, sender, code + args[2:])["contractAddress"]
+        symbols[address] = symbol
+    low, token, high = sorted(symbols)
 
     def send(to, signature, *params):
         data = output("cast", "calldata", signature, *map(str, params))
@@ -163,13 +166,17 @@ def event_suite(binary, port, env):
     rpc(port, "anvil_mine", ["0xf"])
     # Restrict the event range to locally mined blocks.
     local = dict(env, BSC_LOG_BLOCKS="12")
-    result = json.loads(output(binary, "compare", token, env=local))["Snapshot"]["Comparison"]
+    snapshot = json.loads(output(binary, "compare", token, env=local))["Snapshot"]
+    check(snapshot["Symbol"] == symbols[token] and snapshot["Decimals"] == 18, snapshot)
+    check(snapshot["Name"] == "Demo " + symbols[token].title(), snapshot)
+    result = snapshot["Comparison"]
     print("Fork event discovery", result["Discovery"], result.get("Spread"), flush=True)
     check(result["Discovery"]["Found"] == 2 and result["Discovery"]["Status"] == "WINDOW_SCANNED", result)
     check(result["Verified"] == result["Measured"] == 2 and result["Status"] == "DIFFERENT", result)
     rows = {row["Quote"]: row for row in result["Pairs"] if row["Source"] == "PairCreated"}
     for quote, (pair, height, buy, sell) in expected.items():
         row = rows[quote]
+        check(row["Symbol"] == symbols[quote], row)
         check(row["Event"]["Block"] == height and row["Pair"] == pair, row)
         check(row["Fees"]["Rates"] == {"BuyBPS": buy, "SellBPS": sell, "ReferenceBPS": 0}, row)
     if os.getenv("E2E_EVENT_HTML"):

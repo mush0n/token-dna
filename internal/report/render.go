@@ -14,7 +14,26 @@ import (
 //go:embed report.html
 var markup string
 
+func units(raw string, decimals *uint8) string {
+	if raw == "" {
+		return "Unknown"
+	}
+	if decimals == nil {
+		return raw + " raw units"
+	}
+	n := int(*decimals)
+	if n == 0 {
+		return raw
+	}
+	if len(raw) <= n {
+		raw = strings.Repeat("0", n+1-len(raw)) + raw
+	}
+	cut := len(raw) - n
+	return strings.TrimRight(strings.TrimRight(raw[:cut]+"."+raw[cut:], "0"), ".")
+}
+
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
+	"units": units,
 	"short": func(s string) string {
 		if len(s) == 42 && strings.HasPrefix(s, "0x") {
 			return s[:6] + "…" + s[38:]

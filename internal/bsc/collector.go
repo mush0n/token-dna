@@ -31,6 +31,8 @@ type Verification struct {
 	Files                                                  int
 }
 type Snapshot struct {
+	Name, Symbol                                                            string
+	Decimals                                                                *uint8
 	Comparison                                                              *Comparison       `json:"Comparison,omitempty"`
 	Fees                                                                    *fees.Measurement `json:"Fees,omitempty"`
 	Verification                                                            *Verification
@@ -138,6 +140,7 @@ func pinned(ctx context.Context, addr string, visit func(rpc, *Snapshot)) (*Snap
 		return nil, errors.New("invalid code")
 	}
 	s.CodeSHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+	url.metadata(ctx, s)
 	visit(url, s)
 	if blockHash() != s.BlockHash {
 		return nil, errors.New("block changed or unavailable")
@@ -158,7 +161,7 @@ func (url rpc) accounting(ctx context.Context, s *Snapshot) {
 		}
 		return new(big.Int).SetBytes(raw[32*index : 32*(index+1)]).String()
 	}
-	s.TotalSupply = read(s.Address, "0x18160ddd", 1, 0)
+
 	if s.PairStatus != "VERIFIED" {
 		return
 	}

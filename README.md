@@ -40,6 +40,8 @@ The comparison defaults to 10,000 raw units. [Pair discovery](internal/discovery
 - `Snapshot.Comparison.Discovery` reports the requested block range, query counts, events found after deduplication and omitted candidates. `WINDOW_SCANNED` covers only the requested window. `PARTIAL` or `UNAVAILABLE` indicates incomplete log coverage. Earlier pools outside the PostgreSQL index and configured quotes may be missed.
 - Each row identifies its `Source`. Event rows include the pair address and creation block. A mismatch between the event and on-chain pair lookup leaves the row unknown.
 
+The report shows the token name, symbol, decimals and supply when available. In a pair such as **BIB / USDT**, the fees apply to BIB. USDT is the other token in the pool. Transfer measures the fee for sending BIB to the validator’s reference address. Symbols can repeat, so check contract addresses in the details.
+
 Read `Snapshot.Comparison.Pairs` for addresses, verification status, measurements and errors. Each verified pair uses the same amount, validator and block. Missing configuration leaves measurements unknown. No source metadata is requested in comparison mode.
 
 - `Spread` is the maximum minus minimum for each rate in basis points. A spread of 200 bps equals two percentage points.

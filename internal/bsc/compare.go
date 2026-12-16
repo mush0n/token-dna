@@ -142,6 +142,14 @@ func Compare(ctx context.Context, addr, amount string) (*Snapshot, error) {
 				}
 				row.Pair, row.PairStatus = candidate.Pair, candidate.PairStatus
 				if row.PairStatus == "VERIFIED" {
+					if row.Symbol == row.Quote {
+						symbolCtx, cancel := context.WithTimeout(pairCtx, 3*time.Second)
+						symbol := textField(url.field(symbolCtx, row.Quote, s.Block, "0x95d89b41"))
+						cancel()
+						if symbol != "" {
+							row.Symbol = symbol
+						}
+					}
 					row.Fees = fees.Measure(pairCtx, url.call, validator, s.Address, row.Pair, amount, s.Block)
 				}
 			}(&rows[i])
