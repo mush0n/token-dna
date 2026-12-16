@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"flag"
+	"github.com/mush0n/token-dna/internal/bsc"
+	"github.com/mush0n/token-dna/internal/indexer"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/mush0n/token-dna/internal/app"
@@ -14,6 +18,24 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "backfill" {
+		flags := flag.NewFlagSet("backfill", flag.ExitOnError)
+		var cfg indexer.Config
+		flags.Uint64Var(&cfg.Start, "from", 0, "initial block, defaults to factory deployment")
+		flags.Uint64Var(&cfg.End, "to", 0, "inclusive target, defaults to head minus 15")
+		flags.Uint64Var(&cfg.Chunk, "chunk", 1000, "blocks per database transaction")
+		flags.DurationVar(&cfg.Delay, "delay", 0, "pause between commits")
+		flags.Parse(os.Args[2:])
+		if flags.NArg() != 0 {
+			log.Fatal("unexpected backfill arguments")
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		if err := bsc.Backfill(ctx, cfg); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	html := flag.Bool("html", false, "write an HTML report")
 	quote := flag.String("quote", "", "BSC quote token (default WBNB)")
 	amount := flag.String("amount", "", "optional V2 fee probe in raw units")

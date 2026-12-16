@@ -3,14 +3,15 @@ package bsc
 import (
 	"context"
 	"errors"
-	"github.com/mush0n/token-dna/internal/discovery"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/mush0n/token-dna/internal/discovery"
 	"github.com/mush0n/token-dna/internal/fees"
+	"github.com/mush0n/token-dna/internal/indexer"
 )
 
 type PairResult struct {
@@ -21,6 +22,7 @@ type PairResult struct {
 }
 
 type Comparison struct {
+	Index                       *indexer.Coverage `json:"Index,omitempty"`
 	Discovery                   discovery.Coverage
 	Amount, Status              string
 	Verified, Measured, Unknown int
@@ -95,11 +97,28 @@ func Compare(ctx context.Context, addr, amount string) (*Snapshot, error) {
 		if end >= window {
 			start = end - window + 1
 		}
-		logCtx, cancelLogs := context.WithTimeout(work, 12*time.Second)
-		events, coverage := discovery.Scan(logCtx, url.call, factory, s.Address, start, end)
-		cancelLogs()
-		c.Discovery = coverage
-		c.merge(events)
+		windowStart := start
+		var indexed []discovery.Event
+		if os.Getenv("TOKENDNA_DATABASE_URL") != "" {
+			dbCtx, stopDB := context.WithTimeout(work, 5*time.Second)
+			events, idx := indexer.Lookup(dbCtx, url.call, indexer.Scope(factory), s.Address, end)
+			stopDB()
+			indexed = events
+			c.Index = &idx
+			if idx.Status == "READY" && idx.First <= start && idx.Through >= start {
+				start = idx.Through + 1
+			}
+		}
+		if start <= end {
+			logCtx, cancelLogs := context.WithTimeout(work, 12*time.Second)
+			events, coverage := discovery.Scan(logCtx, url.call, factory, s.Address, start, end)
+			cancelLogs()
+			c.Discovery = coverage
+			c.merge(events)
+		} else {
+			c.Discovery = discovery.Coverage{Status: "INDEX_COVERED", FromBlock: windowStart, ToBlock: end}
+		}
+		c.mergeSource(indexed, "PostgreSQL")
 		rows = c.Pairs
 		var wg sync.WaitGroup
 		slots := make(chan struct{}, 3)
@@ -172,7 +191,8 @@ func (c *Comparison) summarize() {
 
 // Keep fallback candidates even on a successful scan: older pools may have
 // been created before the configured log window.
-func (c *Comparison) merge(events []discovery.Event) {
+func (c *Comparison) merge(events []discovery.Event) { c.mergeSource(events, "PairCreated") }
+func (c *Comparison) mergeSource(events []discovery.Event, source string) {
 	indices := make(map[string]int)
 	for i, row := range c.Pairs {
 		indices[row.Quote] = i
@@ -188,7 +208,7 @@ func (c *Comparison) merge(events []discovery.Event) {
 			c.Pairs = append(c.Pairs, PairResult{Symbol: event.Quote, Quote: event.Quote, PairStatus: "UNKNOWN"})
 			indices[event.Quote] = i
 		}
-		c.Pairs[i].Source = "PairCreated"
+		c.Pairs[i].Source = source
 		c.Pairs[i].Event = &event
 	}
 }

@@ -11,6 +11,7 @@ internal/
   httpapi/                   HTTP routing, admission control and response headers
   analysis/                  Local source analysis and fixture replay rules
   bsc/                       Block pinning, JSON-RPC, V2 accounting and Sourcify
+  indexer/                   Factory backfill, PostgreSQL and checkpoints
   discovery/                 V2 PairCreated log scanning and coverage
   fees/                      TokenValidator ABI, status codes and typed rates
   report/                    JSON rendering and embedded HTML template
@@ -61,7 +62,9 @@ flowchart TD
     A[Token address] --> B[Pin BSC block and code hash]
     B --> T0[PairCreated · token0]
     B --> T1[PairCreated · token1]
-    T0 --> C[Merge by quote]
+    B --> PG[PostgreSQL pair index]
+    PG --> C[Merge by quote]
+    T0 --> C
     T1 --> C
     B -->|Fallback quotes| C
     C --> D[Factory getPair per quote]
@@ -79,4 +82,4 @@ flowchart TD
     K -->|Changed| M[Discard comparison]
 ```
 
-The collector limits parallel lookups to three, keeps quote order stable and allows extra time for lazy fork reads. Each comparison uses one block selection. The single-pair endpoint keeps its previous behavior. Discovery scans backward in 2,000-block ranges, querying both indexed positions. A failed request is split in half once. If the first range yields no successful queries or usable events, the scan stops early. Removed logs are ignored. Candidates are deduplicated by quote within one factory and input token. The fallback list stays active even after a successful scan because a pool can predate the window. Event-only candidates are ordered newest first. The module does not maintain a persistent historical index.
+The collector limits parallel lookups to three, keeps quote order stable and allows extra time for lazy fork reads. Each comparison uses one block selection. The single-pair endpoint keeps its previous behavior. Discovery scans backward in 2,000-block ranges, querying both indexed positions. A failed request is split in half once. If the first range yields no successful queries or usable events, the scan stops early. Removed logs are ignored. Candidates are deduplicated by quote within one factory and input token. The fallback list stays active even after a successful scan because a pool can predate the window. Event-only candidates are ordered newest first. The optional [historical index](indexer.md) supplies older matches before on-chain verification. Scan history and the pair index have separate lifecycles.

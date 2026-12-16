@@ -8,6 +8,7 @@ import sys
 import subprocess as sp
 import tempfile
 import time
+import uuid
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -188,6 +189,40 @@ def event_suite(binary, port, env):
     print("Both indexed positions, empty window and disabled-log fallback passed", flush=True)
 
 
+    if os.getenv("TOKENDNA_DATABASE_URL"):
+        index_suite(binary, port, local, token, expected)
+
+
+def index_suite(binary, port, local, token, expected):
+    first = min(entry[1] for entry in expected.values())
+    end = int(rpc(port, "eth_blockNumber", []), 16) - 15
+    env = dict(local, TOKENDNA_DATABASE_URL=os.environ["TOKENDNA_DATABASE_URL"],
+               TOKENDNA_INDEX_NAMESPACE="anvil-" + uuid.uuid4().hex, BSC_LOG_BLOCKS="1")
+    env.pop("BSC_LOG_RPC_URL", None)
+    sp.run([binary, "backfill", "-from", str(first), "-to", str(first)], env=env, check=True)
+    # A refused range must not advance the checkpoint.
+    with without_logs(port) as proxy:
+        failed = sp.run([binary, "backfill"], env=dict(env, BSC_LOG_RPC_URL=proxy),
+                        capture_output=True, text=True)
+        check(failed.returncode and f"resume at {first+1}" in failed.stderr, failed.stderr)
+    resumed = sp.run([binary, "backfill", "-chunk", "3"], env=env,
+                     capture_output=True, text=True, check=True)
+    check(f"next={first+1} " in resumed.stderr, resumed.stderr)
+    again = sp.run([binary, "backfill"], env=env, capture_output=True, text=True, check=True)
+    check(f"next={end+1} " in again.stderr and "committed=" not in again.stderr, again.stderr)
+    with without_logs(port) as proxy:
+        offline = dict(env, BSC_RPC_URL=proxy)
+        result = json.loads(output(binary, "compare", token, env=offline))["Snapshot"]["Comparison"]
+        check(result["Discovery"]["Status"] == "INDEX_COVERED", result)
+        check(result["Index"]["Through"] == end and result["Index"]["First"] == first, result)
+        found = {r["Quote"]: r["Pair"] for r in result["Pairs"] if r["Source"] == "PostgreSQL"}
+        check(found == {q: v[0] for q, v in expected.items()}, result)
+        check(result["Measured"] == 2 and result["Spread"]["SellBPS"] == 300, result)
+        if os.getenv("E2E_INDEX_HTML"):
+            Path(os.environ["E2E_INDEX_HTML"]).write_text(output(binary, "-html", "compare", token, env=offline))
+    print("PostgreSQL resume, failed batch, no-op rerun and indexed discovery passed", result["Index"])
+
+
 def measure(port, validator, block, method, token, pool):
     sig = method + "(address,address,uint256)"
     data = output("cast", "calldata", sig, token, pool, AMOUNT)
@@ -201,6 +236,7 @@ def measure(port, validator, block, method, token, pool):
 def suite(binary, port, validator, block):
     env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator)
     env.pop("BSC_EXTRA_QUOTES", None)
+    env.pop("TOKENDNA_DATABASE_URL", None)
     env["BSC_LOG_BLOCKS"] = "1"
     cases = [
         ("TAXED/USDT", TAXED, USDT, "0x1eb23c1f06856d57bc769520cf12e9a21cb65140", [200,200,0]),

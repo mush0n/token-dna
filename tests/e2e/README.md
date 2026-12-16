@@ -38,3 +38,8 @@ All successful probes used 10,000 raw units and returned status code zero. The U
 The suite checks the existing token against a one-block window, then deploys three mock tokens on Anvil. It uses the middle address as input so the factory emits one event per indexed position. The forked PancakeSwap V2 factory creates two pools outside the default quote list. Each pool receives local token balances and a reserve sync.
 
 At local block 139643697 the 12-block window returned both pools. The first measured 0% buy and sell. The second measured 2% buy and 3% sell. The suite repeats the comparison with both quotes configured and a one-block window, then through a loopback proxy that rejects eth_getLogs. Both fallback runs must measure both pools. Set E2E_EVENT_HTML to a writable file path to save the synthetic event report.
+
+
+## PostgreSQL resume
+
+Follow the [database setup](../../docs/indexer.md) and export TOKENDNA_DATABASE_URL before starting the suite. The optional test indexes only the synthetic factory interval in its own namespace, stops after one block, rejects an RPC failure without advancing, then resumes in three-block batches. It verifies indexed discovery with a one-block log window and no eth_getLogs access. This test does not download the entire mainnet history.

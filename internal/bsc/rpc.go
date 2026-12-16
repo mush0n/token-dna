@@ -30,7 +30,14 @@ func (url rpc) call(ctx context.Context, method string, params []any, out any) e
 		Error  json.RawMessage
 		ID     int
 	}
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&msg) != nil || msg.ID != 1 || len(msg.Error) > 0 || string(msg.Result) == "null" || json.Unmarshal(msg.Result, out) != nil {
+	limit := int64(1 << 20)
+	if method == "eth_getLogs" {
+		limit = 32 << 20
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%s HTTP %d", method, resp.StatusCode)
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(&msg) != nil || msg.ID != 1 || len(msg.Error) > 0 || string(msg.Result) == "null" || json.Unmarshal(msg.Result, out) != nil {
 		return fmt.Errorf("%s failed", method)
 	}
 	return nil

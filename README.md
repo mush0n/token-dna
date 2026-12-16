@@ -12,6 +12,10 @@ These modes run independently. A replay result cannot establish behavior for a d
 
 See [Project structure and integration plan](docs/architecture.md) for package boundaries and the V2 adapter.
 
+## Historical pair index
+
+[Set up PostgreSQL and resume a factory backfill](docs/indexer.md). The command `go run . backfill` starts at PancakeSwap V2 deployment on a fresh index. Set `TOKENDNA_DATABASE_URL` in the CLI or server environment to include indexed pairs in comparisons.
+
 ## Compare PancakeSwap V2 fees across pairs
 
 Supply one token address. The [local Anvil runner](tests/e2e/README.md) forks BSC, deploys TokenValidator locally, produces a report and shuts down. It requires the Fee Detector checkout and Foundry. Omit `--html` for JSON.
@@ -33,7 +37,7 @@ The comparison defaults to 10,000 raw units. [Pair discovery](internal/discovery
 
 - `BSC_LOG_BLOCKS` sets the recent search window. The default is 10,000 blocks and the allowed range is 1–1,000,000. A 12-second discovery budget can limit coverage.
 - `BSC_EXTRA_QUOTES` adds comma-separated addresses for older pairs. The fallback list supports 16 distinct quotes including defaults, excluding the input token. The comparison checks up to 48 candidates including event discoveries.
-- `Snapshot.Comparison.Discovery` reports the requested block range, query counts, events found after deduplication and omitted candidates. `WINDOW_SCANNED` covers only the requested window. `PARTIAL` or `UNAVAILABLE` indicates incomplete log coverage. Earlier pools with unconfigured quotes may be missed.
+- `Snapshot.Comparison.Discovery` reports the requested block range, query counts, events found after deduplication and omitted candidates. `WINDOW_SCANNED` covers only the requested window. `PARTIAL` or `UNAVAILABLE` indicates incomplete log coverage. Earlier pools outside the PostgreSQL index and configured quotes may be missed.
 - Each row identifies its `Source`. Event rows include the pair address and creation block. A mismatch between the event and on-chain pair lookup leaves the row unknown.
 
 Read `Snapshot.Comparison.Pairs` for addresses, verification status, measurements and errors. Each verified pair uses the same amount, validator and block. Missing configuration leaves measurements unknown. No source metadata is requested in comparison mode.
@@ -126,11 +130,13 @@ flowchart LR
     L --> M[Change alerts]
     B --> N[PairCreated event scan]
     N --> D
+    N --> Q[PostgreSQL pair index]
+    Q --> D
     N --> O[Worker queue]
     O --> A
     classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
-    class A,B,C,D,E,F,G,H,I,J,P,N live
+    class A,B,C,D,E,F,G,H,I,J,P,N,Q live
     class K,L,M,O future
 ```
 

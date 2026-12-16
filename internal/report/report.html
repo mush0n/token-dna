@@ -5,6 +5,7 @@
 {{with .Comparison}}
 <p>PancakeSwap V2 · <code>{{$.R.Snapshot.Address}}</code> · block {{$.R.Snapshot.Block}}</p>
 <p>{{.Amount}} raw units · {{len .Pairs}} quotes checked · {{.Verified}} verified · {{.Measured}} measured · {{.Unknown}} unresolved</p>
+{{with .Index}}<p>PostgreSQL · {{.Status}} · indexed blocks {{.First}}–{{.Through}}{{if .Truncated}} · more matching pairs available{{end}}</p>{{end}}
 {{with .Discovery}}<p>PairCreated · blocks {{.FromBlock}}–{{.ToBlock}} · {{.Status}} · {{.Found}} event pairs · {{.Omitted}} omitted · {{.Failed}} failed queries</p>{{end}}
 <div class="metric"><strong>{{.Status}}</strong> among measured pairs
 {{with .Spread}}<br>High minus low in basis points · Buy {{.BuyBPS}} · Sell {{.SellBPS}} · Reference {{.ReferenceBPS}}
