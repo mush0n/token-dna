@@ -52,3 +52,26 @@ flowchart TD
 2. **Verified on Anvil** — [BSC fork tests](../tests/e2e/README.md) compare the adapter with direct validator calls at the same block, pool and raw amount. The failure case checks that unavailable rates stay distinct from measured zeros.
 3. **Later** — add V3 pool resolution before enabling V3 probes. V4 and Infinity require pool IDs and singleton-specific accounting. Give each family a dedicated adapter when its pool identity and fixtures are available.
 4. **History** — persist measurements with chain ID, block hash, token, pool, validator, amount and adapter version. Add a worker only when scans need scheduling or retries outside a request.
+
+## V2 comparison
+
+```mermaid
+flowchart TD
+    A[Token address] --> B[Pin BSC block and code hash]
+    B --> C[Deduplicate configured quotes]
+    C --> D[Factory getPair per quote]
+    D --> E[Verify token0, token1 and factory]
+    D -->|Zero address| F[Absent]
+    E -->|Verified| G[TokenValidator at pinned block]
+    E -->|Unresolved| H[Unknown]
+    G -->|Failure| H
+    G -->|Success| I[Measured rates]
+    I --> J[Spread across measured rows]
+    H --> K[Recheck block hash]
+    F --> K
+    J --> K
+    K -->|Stable| L[JSON or HTML comparison]
+    K -->|Changed| M[Discard comparison]
+```
+
+The collector limits parallel lookups to three, keeps quote order stable and allows extra time for lazy fork reads. Each comparison uses one block selection. The single-pair endpoint keeps its previous behavior. Discovery checks a bounded quote list and does not index historical PairCreated events.

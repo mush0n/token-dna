@@ -1,8 +1,10 @@
 """Local-only TokenValidator deployment and TokenDNA integration tests."""
+import argparse
 import ast
 import json
 import os
 import socket
+import sys
 import subprocess as sp
 import tempfile
 import time
@@ -87,7 +89,7 @@ def deploy(port, bytecode):
     block = receipt["blockNumber"]
     rpc(port, "anvil_mine", ["0xf"])
     check(rpc(port, "eth_getCode", [validator, block]) != "0x", "missing local code")
-    print("Local deployment", validator, "at", int(block, 16), flush=True)
+    print("Local deployment", validator, "at", int(block, 16), flush=True,file=sys.stderr)
     return validator, block
 
 
@@ -103,14 +105,36 @@ def measure(port, validator, block, method, token, pool):
 
 def suite(binary, port, validator, block):
     env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator)
+    env.pop("BSC_EXTRA_QUOTES", None)
     cases = [
         ("TAXED/USDT", TAXED, USDT, "0x1eb23c1f06856d57bc769520cf12e9a21cb65140", [200,200,0]),
         ("TAXED/WBNB", TAXED, WBNB, "0x1e6063857722f81fd8967f119881f7be3475a428", [0,0,0]),
+        ("TAXED/CAKE", TAXED, CAKE, "0x276d2c4441d8f71b88b0fbb9014c7790e332a0ae", [0,0,0]),
         ("USDT/WBNB", USDT, WBNB, "0x16b9a82891338f9ba80e2d6970fdda79d1eb0dae", [0,0,0]),
         ("CAKE/WBNB", CAKE, WBNB, "0x0ed7e52944161450477ee417de9cd3a859b14fd0", [0,0,0]),
     ]
     with running(binary, "serve", env=env) as api:
         ready(api, 18761)
+        # Start with just a token, before any direct probe has warmed storage.
+        observed = json.loads(output(binary, "compare", TAXED, env=env))["Snapshot"]
+        print("Comparison", json.dumps(observed["Comparison"]), flush=True)
+        check(observed["Block"] == block, observed)
+        comparison = observed["Comparison"]
+        check(comparison["Amount"] == AMOUNT and comparison["Status"] == "DIFFERENT", comparison)
+        check(comparison["Spread"] == {"BuyBPS": 200, "SellBPS": 200, "ReferenceBPS": 0}, comparison)
+        rows = {r["Quote"]: r for r in comparison["Pairs"]}
+        check(len(rows) == 6 and comparison["Unknown"] == 0, comparison)
+        for _, _, quote, pair, expected in cases[:3]:
+            row = rows[quote]
+            check(row["Pair"] == pair and row["PairStatus"] == "VERIFIED", row)
+            check([row["Fees"]["Rates"][k] for k in ("BuyBPS","SellBPS","ReferenceBPS")] == expected, row)
+        endpoint = f"http://127.0.0.1:18761/v1/bsc/{TAXED}/compare"
+        with urlopen(endpoint, timeout=125) as response:
+            check(json.load(response)["Snapshot"] == observed, "comparison API disagrees with CLI")
+        with urlopen(endpoint + "?format=html", timeout=125) as response:
+            html = response.read().decode()
+            check("DIFFERENT" in html and "2.00%" in html and "0.00%" in html, "missing fee table")
+        print("Multi-pair CLI + HTTP + HTML passed", flush=True)
         for name, token, quote, pair, expected in cases:
             direct = measure(port, validator, block, "validateV2ByPool", token, pair)
             print(name, "direct", direct, flush=True)
@@ -140,8 +164,13 @@ def suite(binary, port, validator, block):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compare", metavar="TOKEN", help="compare one token on a disposable fork")
+    parser.add_argument("--amount", default=AMOUNT, help="raw units for --compare")
+    parser.add_argument("--html", action="store_true", help="emit an HTML comparison")
+    options = parser.parse_args()
     os.chdir(ROOT)
-    sp.run(["forge","build","--offline","src/TokenValidator.sol"], cwd=DETECTOR, check=True)
+    sp.run(["forge","build","--offline","src/TokenValidator.sol"], cwd=DETECTOR, check=True, stdout=sys.stderr)
     artifact = json.loads((DETECTOR / "out/TokenValidator.sol/TokenValidator.json").read_text())
     args = output("cast","abi-encode","f((address,address,address,uint256,address,address))",CONFIG)
     bytecode = artifact["bytecode"]["object"] + args[2:]
@@ -150,11 +179,17 @@ def main():
         binary = str(Path(temp) / "token-dna")
         sp.run(["go","build","-o",binary,"."], check=True)
         height = os.getenv("BSC_FORK_BLOCK") or str(int(output("cast","block-number","--rpc-url",UPSTREAM))-15)
-        print("BSC fork",height,flush=True)
+        print("BSC fork",height,flush=True,file=sys.stderr)
         with running("anvil","--silent","--host","127.0.0.1","--port",str(port),
                      "--fork-url",UPSTREAM,"--fork-block-number",height,"--accounts","1",stdout=sp.DEVNULL) as proc:
             ready(proc,port)
-            suite(binary,port,*deploy(port,bytecode))
+            validator, block = deploy(port, bytecode)
+            if options.compare:
+                flags = ["-html"] if options.html else []
+                env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator)
+                sp.run([binary, *flags, "-amount", options.amount, "compare", options.compare], env=env, check=True)
+            else:
+                suite(binary, port, validator, block)
 
 
 if __name__ == "__main__":

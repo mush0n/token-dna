@@ -13,7 +13,7 @@ import (
 func Handler() http.Handler {
 	mux := http.NewServeMux()
 	slot := make(chan struct{}, 1)
-	for route, mode := range map[string]string{"POST /v1/scans": "source", "POST /v1/replays": "replay", "GET /v1/bsc/{address}": "bsc"} {
+	for route, mode := range map[string]string{"POST /v1/scans": "source", "POST /v1/replays": "replay", "GET /v1/bsc/{address}": "bsc", "GET /v1/bsc/{address}/compare": "compare"} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, q *http.Request) {
 			if mode == "source" && q.Header.Get("Content-Type") != "application/octet-stream" {
 				http.Error(w, "use application/octet-stream", 415)
@@ -29,7 +29,7 @@ func Handler() http.Handler {
 			r, e := app.Run(q.Context(), app.Request{Mode: mode, Address: q.PathValue("address"), Quote: q.URL.Query().Get("quote"), Amount: q.URL.Query().Get("amount"), Input: q.Body})
 			if e != nil {
 				status := 400
-				if mode == "bsc" && !errors.Is(e, bsc.ErrInput) {
+				if (mode == "bsc" || mode == "compare") && !errors.Is(e, bsc.ErrInput) {
 					status = 502
 				}
 				http.Error(w, e.Error(), status)

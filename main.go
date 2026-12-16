@@ -18,21 +18,21 @@ func main() {
 	quote := flag.String("quote", "", "BSC quote token (default WBNB)")
 	amount := flag.String("amount", "", "optional V2 fee probe in raw units")
 	flag.Parse()
-	if *amount != "" && (flag.Arg(0) != "bsc" || flag.NArg() != 2) {
-		log.Fatal("-amount requires bsc address")
+	if *amount != "" && ((flag.Arg(0) != "bsc" && flag.Arg(0) != "compare") || flag.NArg() != 2) {
+		log.Fatal("-amount requires bsc or compare")
 	}
 	if flag.NArg() == 1 && flag.Arg(0) == "serve" {
-		server := http.Server{Addr: "127.0.0.1:18761", ReadTimeout: 5 * time.Second, WriteTimeout: 25 * time.Second, Handler: httpapi.Handler()}
+		server := http.Server{Addr: "127.0.0.1:18761", ReadTimeout: 5 * time.Second, WriteTimeout: 125 * time.Second, Handler: httpapi.Handler()}
 		log.Fatal(server.ListenAndServe())
 	}
 	mode, target := "source", flag.Arg(0)
-	if flag.NArg() == 2 && (target == "bsc" || target == "replay") {
+	if flag.NArg() == 2 && (target == "compare" || target == "bsc" || target == "replay") {
 		mode, target = target, flag.Arg(1)
 	} else if flag.NArg() != 1 {
-		log.Fatal("usage: go run . [-html] [-quote address] [-amount units] file.sol | replay file.json | bsc address | serve")
+		log.Fatal("usage: go run . [-html] [-quote address] [-amount units] file.sol | replay file.json | bsc address | compare address | serve")
 	}
 	var input *os.File
-	if mode != "bsc" {
+	if mode != "bsc" && mode != "compare" {
 		var e error
 		input, e = os.Open(target)
 		if e != nil {

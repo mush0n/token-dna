@@ -20,6 +20,16 @@ type Request struct {
 }
 
 func Run(ctx context.Context, req Request) (Result, error) {
+	if req.Mode == "compare" {
+		if req.Quote != "" {
+			return Result{}, bsc.ErrInput
+		}
+		s, err := bsc.Compare(ctx, req.Address, req.Amount)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{Result: analysis.Evaluate(nil, nil), Snapshot: s}, nil
+	}
 	if req.Mode == "bsc" {
 		s, e := bsc.Collect(ctx, req.Address, req.Quote, req.Amount)
 		if e != nil {

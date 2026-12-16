@@ -3,6 +3,7 @@ package report
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"io"
 
@@ -12,7 +13,9 @@ import (
 //go:embed report.html
 var markup string
 
-var page = template.Must(template.New("report").Parse(markup))
+var page = template.Must(template.New("report").Funcs(template.FuncMap{
+	"pct": func(bps uint64) string { return fmt.Sprintf("%d.%02d%%", bps/100, bps%100) },
+}).Parse(markup))
 
 func Render(w io.Writer, r app.Result, html bool) error {
 	data, e := json.MarshalIndent(r, "", "  ")

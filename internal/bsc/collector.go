@@ -31,6 +31,7 @@ type Verification struct {
 	Files                                                  int
 }
 type Snapshot struct {
+	Comparison                                                              *Comparison       `json:"Comparison,omitempty"`
 	Fees                                                                    *fees.Measurement `json:"Fees,omitempty"`
 	Verification                                                            *Verification
 	TotalSupply, PairBalance, PairReserve                                   string
@@ -76,6 +77,26 @@ func collect(ctx context.Context, addr, quote, amount, base string) (*Snapshot, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	s, err := pinned(ctx, addr, func(url rpc, s *Snapshot) {
+		s.Quote = strings.ToLower(quote)
+		s.PairStatus = "UNKNOWN"
+		url.pair(ctx, s)
+		url.accounting(ctx, s)
+		if amount != "" {
+			probeCtx, cancelProbe := context.WithTimeout(ctx, 4*time.Second)
+			s.Fees = fees.Measure(probeCtx, url.call, os.Getenv("BSC_TOKEN_VALIDATOR"), s.Address, s.Pair, amount, s.Block)
+			cancelProbe()
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.Verification = verified(ctx, http.DefaultClient, s, base)
+	return s, nil
+}
+
+// All reads inside visit share one block. Discard the entire result on a reorg.
+func pinned(ctx context.Context, addr string, visit func(rpc, *Snapshot)) (*Snapshot, error) {
 	url := rpc(os.Getenv("BSC_RPC_URL"))
 	if url == "" {
 		url = "https://bsc-dataseed.bnbchain.org"
@@ -94,7 +115,7 @@ func collect(ctx context.Context, addr, quote, amount, base string) (*Snapshot, 
 	if e != nil || n < 15 {
 		return nil, errors.New("invalid block height")
 	}
-	s := &Snapshot{ChainID: 56, Address: strings.ToLower(addr), Quote: strings.ToLower(quote), Factory: factory, Block: fmt.Sprintf("0x%x", n-15), PairStatus: "UNKNOWN"}
+	s := &Snapshot{ChainID: 56, Address: strings.ToLower(addr), Factory: factory, Block: fmt.Sprintf("0x%x", n-15)}
 	blockHash := func() string {
 		var header struct{ Number, Hash string }
 		if url.call(ctx, "eth_getBlockByNumber", []any{s.Block, false}, &header) != nil || header.Number != s.Block || !hashRE.MatchString(header.Hash) {
@@ -117,17 +138,10 @@ func collect(ctx context.Context, addr, quote, amount, base string) (*Snapshot, 
 		return nil, errors.New("invalid code")
 	}
 	s.CodeSHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
-	url.pair(ctx, s)
-	url.accounting(ctx, s)
-	if amount != "" {
-		probeCtx, cancelProbe := context.WithTimeout(ctx, 4*time.Second)
-		s.Fees = fees.Measure(probeCtx, url.call, os.Getenv("BSC_TOKEN_VALIDATOR"), s.Address, s.Pair, amount, s.Block)
-		cancelProbe()
-	}
+	visit(url, s)
 	if blockHash() != s.BlockHash {
 		return nil, errors.New("block changed or unavailable")
 	}
-	s.Verification = verified(ctx, http.DefaultClient, s, base)
 	return s, nil
 }
 

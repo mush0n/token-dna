@@ -12,6 +12,31 @@ These modes run independently. A replay result cannot establish behavior for a d
 
 See [Project structure and integration plan](docs/architecture.md) for package boundaries and the V2 adapter.
 
+## Compare PancakeSwap V2 fees across pairs
+
+Supply one token address. The [local Anvil runner](tests/e2e/README.md) forks BSC, deploys TokenValidator locally, produces a report and shuts down. It requires the Fee Detector checkout and Foundry. Omit `--html` for JSON.
+
+```sh
+TOKEN=0x3CB20d96E866D128BC469a6e66505d46D7F9BaBa
+python3 tests/e2e/bsc_fork.py --compare "$TOKEN" --html > comparison.html
+```
+
+For an existing RPC and validator, set `BSC_RPC_URL` and `BSC_TOKEN_VALIDATOR` before starting the CLI or server.
+
+```sh
+go run . compare "$TOKEN"
+go run . -amount 10000 -html compare "$TOKEN" > comparison.html
+curl -fsS "http://127.0.0.1:18761/v1/bsc/$TOKEN/compare?amount=10000&format=html"
+```
+
+The comparison defaults to 10,000 raw units. It queries the PancakeSwap V2 factory for WBNB, USDT, USDC, BUSD, FDUSD and CAKE. To include other quotes, set `BSC_EXTRA_QUOTES` to comma-separated token addresses. Duplicates and the input token are skipped. The limit is 16 distinct candidates. Pairs outside this list or on other factories are outside the search.
+
+Read `Snapshot.Comparison.Pairs` for addresses, verification status, measurements and errors. Each verified pair uses the same amount, validator and block. Missing configuration leaves measurements unknown. No source metadata is requested in comparison mode.
+
+- `Spread` is the maximum minus minimum for each rate in basis points. A spread of 200 bps equals two percentage points.
+- `DIFFERENT` means at least one rate varies. `SAME` means all three rates agree across successful measurements. Check `Unknown` for unresolved candidates.
+- `INSUFFICIENT_DATA` means fewer than two pairs were measured. Missing pairs and failed calls never count as zero fees.
+
 ## Motivation
 
 **When a seller transfers 100 tokens and 30 tokens go to a burn address, whose balance drops by 30?**
