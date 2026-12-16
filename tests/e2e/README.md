@@ -43,3 +43,7 @@ At local block 139643697 the 12-block window returned both pools. The first meas
 ## PostgreSQL resume
 
 Follow the [database setup](../../docs/indexer.md) and export TOKENDNA_DATABASE_URL before starting the suite. The optional test indexes only the synthetic factory interval in its own namespace, stops after one block, rejects an RPC failure without advancing, then resumes in three-block batches. It verifies indexed discovery with a one-block log window and no eth_getLogs access. This test does not download the entire mainnet history.
+
+## Transfer failures
+
+The suite uses Anvil with Cancun rules to avoid additional historical state reads by newer hardforks. Set E2E_FAILURE_DIR to an existing folder to save all five comparison reports. On BSC fork 139648329, the local mock token produced codes 5, 6, 7, [6, 7] and finally 0 after restoring transfers. The assertions compare CLI, API and card output. These controlled failure cases do not describe deployed token behavior.

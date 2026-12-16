@@ -11,7 +11,12 @@ import (
 )
 
 type Rates struct{ BuyBPS, SellBPS, ReferenceBPS uint64 }
+
+// A nil leg has no valid numeric result. Codes distinguish failed from untested legs.
+type PartialRates struct{ BuyBPS, SellBPS, ReferenceBPS *uint64 }
+
 type Measurement struct {
+	Partial                   *PartialRates `json:"Partial,omitempty"`
 	Validator, Amount, Status string
 	Reason                    string   `json:"Reason,omitempty"`
 	Codes                     []uint64 `json:"Codes,omitempty"`
@@ -50,18 +55,55 @@ func Measure(ctx context.Context, call Call, validator, token, pair, amount, blo
 	// validateV2ByPool(address,address,uint256)
 	data := fmt.Sprintf("0x01bb5ee9%064s%064s%064x", token[2:], pair[2:], n)
 	var result string
-	if call(ctx, "eth_call", []any{map[string]string{"to": validator, "data": data}, block}, &result) != nil {
-		m.Reason = "validator call failed"
+	probe := func(payload string) error {
+		return call(ctx, "eth_call", []any{map[string]string{"to": validator, "data": payload}, block}, &result)
+	}
+	if probe(data) != nil {
+		// The single-call ABI can revert before the callback. The one-pool
+		// batch ABI converts that revert to a typed error at the same block.
+		batch := fmt.Sprintf("0x8b591057%064x%064x%064x%064x%064x%064s%064x%064s", 128, 192, n, 10000000, 1, token[2:], 1, pair[2:])
+		if ctx.Err() != nil || probe(batch) != nil {
+			m.Reason = "validator call failed"
+			return m
+		}
+		prefix := fmt.Sprintf("0x%064x%064x", 32, 1)
+		if !strings.HasPrefix(result, prefix) {
+			m.Reason = "malformed validator response"
+			return m
+		}
+		result = "0x" + result[len(prefix):]
+	}
+	rates, codes := decode(result)
+	m.Codes = codes
+	if rates == nil {
+		m.Reason = "malformed validator response"
 		return m
 	}
-	m.Rates, m.Codes = decode(result)
-	switch {
-	case m.Codes == nil:
-		m.Reason = "malformed validator response"
-	case m.Rates == nil:
-		m.Reason = "validator reported an error"
-	default:
+	switch codes[0] {
+	case 0:
 		m.Status = "MEASURED"
+		m.Rates = rates
+	case 5:
+		m.Status = "TRANSFER_FAILED"
+		m.Reason = "Pool to validator failed"
+		m.Partial = &PartialRates{}
+	case 6, 7:
+		m.Status = "TRANSFER_FAILED"
+		m.Partial = &PartialRates{BuyBPS: &rates.BuyBPS}
+		switch {
+		case len(codes) == 2:
+			m.Reason = "Sell and reference transfers failed"
+		case codes[0] == 6:
+			m.Reason = "Transfer back to pool failed"
+			m.Partial.ReferenceBPS = &rates.ReferenceBPS
+		default:
+			m.Reason = "Reference transfer failed"
+			m.Partial.SellBPS = &rates.SellBPS
+		}
+	case 4:
+		m.Reason = "Insufficient liquidity"
+	default:
+		m.Reason = "validator reported an error"
 	}
 	return m
 }
@@ -87,8 +129,8 @@ func decode(result string) (*Rates, []uint64) {
 		return nil, nil
 	}
 	codes := words[6:]
-	if len(codes) != 1 || codes[0] != 0 {
-		return nil, codes
+	if len(codes) == 2 && (codes[0] != 6 || codes[1] != 7) || codes[0] > 8 {
+		return nil, nil
 	}
 	for _, bps := range words[1:4] {
 		if bps > 10000 {

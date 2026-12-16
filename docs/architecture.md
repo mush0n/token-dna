@@ -44,7 +44,7 @@ flowchart TD
 ## Integration boundaries
 
 - The collector owns the block and checks its hash again after the optional fee call. The fee adapter receives a narrow RPC function and never selects a network, discovers a pool or loads credentials.
-- The adapter uses selector `0x01bb5ee9` for `validateV2ByPool(address,address,uint256)`. The return value is a dynamic tuple of three uint256 rates and a uint8 status array. Only the single code `[0]` enables rates.
+- The adapter uses selector `0x01bb5ee9` for `validateV2ByPool(address,address,uint256)`. The return value is a dynamic tuple of three uint256 rates and a uint8 status array. Only the single code `[0]` enables complete rates. Codes 5–7 retain successful legs in `Partial`. If the single call fails, a single-item batch at the same block allows the validator to classify a revert. A failed RPC without a typed response remains unknown.
 - The renderer presents the measurement under `Snapshot.Fees`. A transfer delta alone cannot establish a pool burn, so fee results do not modify the eight-position fingerprint.
 - The operating process supplies the validator address. API callers can choose the token, quote and amount. They cannot override the validator or RPC endpoint.
 

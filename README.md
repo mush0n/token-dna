@@ -193,7 +193,17 @@ curl -fsS 'http://127.0.0.1:18761/v1/bsc/0x55d398326f99059ff775485246999027b3197
 The [V2 adapter](internal/fees/v2.go) calls `validateV2ByPool` using the verified pair and pinned block. Without an amount, the collector skips the call and omits `Snapshot.Fees`. With an amount, check `Snapshot.Fees.Status` before reading rates.
 
 - `MEASURED` carries `Rates.BuyBPS`, `Rates.SellBPS` and `Rates.ReferenceBPS`. 100 basis points equal 1%. The reference transfer uses the validator's configured recipient.
+- `TRANSFER_FAILED` exposes `Codes` and `Partial`. Failed or untested legs are null. A successful zero remains numeric zero. Partial rows are excluded from fee spreads.
 - `UNKNOWN` carries a reason and any returned error codes. Missing configuration, an unverified pair, a failed call or invalid ABI data cannot produce a zero-fee measurement.
+
+| Codes | Buy | Sell | Reference transfer |
+|---|---|---|---|
+| 5 | Failed | Not attempted | Not attempted |
+| 6 | Measured | Failed | Measured |
+| 7 | Measured | Measured | Failed |
+| 6 and 7 | Measured | Failed | Failed |
+
+The HTML card displays an em dash for untested legs. A failed validator transfer alone cannot establish whether an ordinary swap will fail.
 
 Measurements apply to this amount, pair, validator and block. They exclude gas, slippage and AMM fees. A successful probe does not guarantee a swap or explain the cause of a balance change.
 

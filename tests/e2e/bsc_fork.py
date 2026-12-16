@@ -198,6 +198,45 @@ def event_suite(binary, port, env):
 
     if os.getenv("TOKENDNA_DATABASE_URL"):
         index_suite(binary, port, local, token, expected)
+    transfer_suite(binary, port, fallback, token, high, expected[high][0], factory, send)
+
+
+def transfer_suite(binary, port, env, token, quote, pair, reference, send):
+    validator = env["BSC_TOKEN_VALIDATOR"]
+    cases = [
+        ("buy", {validator}, [5], [None, None, None], ["Failed", "—", "—"]),
+        ("sell", {pair}, [6], [200, None, 0], ["2.00%", "Failed", "0.00%"]),
+        ("reference", {reference}, [7], [200, 300, None], ["2.00%", "3.00%", "Failed"]),
+        ("both", {pair, reference}, [6, 7], [200, None, None], ["2.00%", "Failed", "Failed"]),
+        ("recovered", set(), [0], [200, 300, 0], ["2.00%", "3.00%", "0.00%"]),
+    ]
+    previous = set()
+    with running(binary, "serve", env=env) as api:
+        ready(api, 18761)
+        for label, blocked, codes, expected, labels in cases:
+            for recipient in sorted(previous ^ blocked):
+                send(token, "setBlocked(address,bool)", recipient, str(recipient in blocked).lower())
+            previous = blocked
+            rpc(port, "anvil_mine", ["0xf"])
+            result = json.loads(output(binary, "compare", token, env=env))["Snapshot"]["Comparison"]
+            fee = next(r["Fees"] for r in result["Pairs"] if r["Pair"] == pair)
+            check(fee["Codes"] == codes, (label, fee))
+            if blocked:
+                check(fee["Status"] == "TRANSFER_FAILED" and "Rates" not in fee, fee)
+                check("Spread" not in result and result["Measured"] == int(label == "sell"), result)
+            rates = fee["Partial" if blocked else "Rates"]
+            check([rates[k] for k in ("BuyBPS", "SellBPS", "ReferenceBPS")] == expected, fee)
+            url = f"http://127.0.0.1:18761/v1/bsc/{token}?quote={quote}&amount={AMOUNT}"
+            with urlopen(url, timeout=30) as response:
+                check(json.load(response)["Snapshot"]["Fees"] == fee, "API mismatch")
+            with urlopen(url + "&format=html", timeout=30) as response:
+                html = response.read().decode()
+            import re
+            check(re.findall(r'<b(?: class="failed")?>([^<]+)</b>', html) == labels, label)
+            if os.getenv("E2E_FAILURE_DIR"):
+                report = output(binary, "-html", "compare", token, env=env)
+                Path(os.environ["E2E_FAILURE_DIR"], "transfer-" + label + ".html").write_text(report)
+            print("Transfer test", label, codes, labels, "passed", flush=True)
 
 
 def index_suite(binary, port, local, token, expected):
@@ -320,7 +359,7 @@ def main():
         sp.run(["go","build","-o",binary,"."], check=True)
         height = os.getenv("BSC_FORK_BLOCK") or str(int(output("cast","block-number","--rpc-url",UPSTREAM))-15)
         print("BSC fork",height,flush=True,file=sys.stderr)
-        with running("anvil","--silent","--host","127.0.0.1","--port",str(port),
+        with running("anvil","--hardfork","cancun","--silent","--host","127.0.0.1","--port",str(port),
                      "--fork-url",UPSTREAM,"--fork-block-number",height,"--accounts","1",stdout=sp.DEVNULL) as proc:
             ready(proc,port)
             validator, block = deploy(port, bytecode)
