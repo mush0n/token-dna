@@ -1,26 +1,66 @@
-<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenDNA report</title><style>body{font:16px system-ui;color:#173047;margin:4% auto;max-width:960px;padding:1rem}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:.65rem;border-bottom:1px solid #adc}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff5fa;padding:1rem}strong{color:#087563}code{overflow-wrap:anywhere}td,th{font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}small{display:block;color:#52677b;overflow-wrap:anywhere;max-width:26rem} .metric{background:#eef7f4;padding:1rem;border-left:4px solid #087563}</style>
-<h1>TokenDNA · {{if .R.Snapshot}}BSC snapshot{{else if .R.Source}}Local Solidity{{else}}Fixture replay{{end}}</h1>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TokenDNA · Report</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f9;color:#192c3b;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(760px,94%);margin:6vh auto}
+header{display:flex;justify-content:space-between;align-items:center;margin:0 4px 18px;color:#526678}
+b{color:#132d37;font-size:19px;letter-spacing:-.7px}b span{color:#007360}
+article{background:white;border-radius:18px;border:1px solid #dbe4e9;overflow:hidden;box-shadow:0 5px 20px #213a4810}
+section{padding:22px 24px}
+h1{margin:0;font-size:clamp(22px,4vw,30px);letter-spacing:-.8px}
+p{margin:5px 0 0;color:#53667a}
+table{width:100%;border-spacing:0;text-align:right}
+th,td{padding:13px 20px;border-top:1px solid #e7ecf0}
+th{background:#f7f9fb;font-size:13px;font-weight:500;color:#53667a}
+td{font-weight:600}th:first-child,td:first-child{text-align:left}
+strong{color:#00705f}.warn{color:#964409}
+details{border-top:1px solid #e1e8ec;padding:13px 22px;color:#506473;font-size:14px}
+summary{cursor:pointer;font-weight:550}summary:hover{color:#00705f}
+code,pre,td,details{overflow-wrap:anywhere}
+pre{font-size:12px;white-space:pre-wrap;background:#f5f7f9;padding:12px;max-height:50vh;overflow:auto}
+@media(max-width:540px){body{font-size:13px}section,details{padding:14px}td,th{padding:12px 6px}td:first-child,th:first-child{padding-left:12px}main{margin:20px auto}th{font-size:12px}}
+</style>
+</head>
+<body><main>
+<header><b>Token<span>DNA</span></b>{{with .R.Snapshot}}<code title="{{.Address}}">{{short .Address}}</code>{{else}}{{if .R.Source}}Local Solidity{{else}}Fixture replay{{end}}{{end}}</header>
+<article>
 {{with .R.Snapshot}}
 {{with .Comparison}}
-<p>PancakeSwap V2 · <code>{{$.R.Snapshot.Address}}</code> · block {{$.R.Snapshot.Block}}</p>
-<p>{{.Amount}} raw units · {{len .Pairs}} quotes checked · {{.Verified}} verified · {{.Measured}} measured · {{.Unknown}} unresolved</p>
-{{with .Index}}<p>PostgreSQL · {{.Status}} · indexed blocks {{.First}}–{{.Through}}{{if .Truncated}} · more matching pairs available{{end}}</p>{{end}}
-{{with .Discovery}}<p>PairCreated · blocks {{.FromBlock}}–{{.ToBlock}} · {{.Status}} · {{.Found}} event pairs · {{.Omitted}} omitted · {{.Failed}} failed queries</p>{{end}}
-<div class="metric"><strong>{{.Status}}</strong> among measured pairs
-{{with .Spread}}<br>High minus low in basis points · Buy {{.BuyBPS}} · Sell {{.SellBPS}} · Reference {{.ReferenceBPS}}
-{{else}}<br>At least two successful measurements are required.{{end}}</div>
-<div class="scroll"><table><thead><tr><th>Quote / pair address</th><th>Buy</th><th>Sell</th><th>Reference</th><th>Result</th></tr></thead>
-<tbody>{{range .Pairs}}<tr><td>{{.Symbol}}<small>{{.Pair}}</small><small>{{.Source}}{{with .Event}} · block {{.Block}}{{end}}</small></td>
-{{if and .Fees .Fees.Rates}}<td>{{pct .Fees.Rates.BuyBPS}}</td><td>{{pct .Fees.Rates.SellBPS}}</td><td>{{pct .Fees.Rates.ReferenceBPS}}</td>
-{{else}}<td>—</td><td>—</td><td>—</td>{{end}}
-<td>{{with .Fees}}{{.Status}}<small>{{.Reason}}</small>{{else}}{{.PairStatus}}{{end}}</td></tr>{{end}}</tbody></table></div>
-<p>Discovery combines recent events and configured quotes. Older pools may be missing. Unavailable rates are excluded from the spread.</p>
-{{else}}<p>Block {{.Block}} · V2 pair {{.PairStatus}} {{.Pair}}</p><p>Chain data only. No source or replay attached.</p>
-{{with .Fees}}<h2>V2 transfer fees</h2><p>{{.Status}} · {{.Amount}} raw units {{.Reason}}</p>
-{{with .Rates}}<p>Buy {{.BuyBPS}} bps · Sell {{.SellBPS}} bps · Reference {{.ReferenceBPS}} bps</p>{{end}}{{end}}{{end}}{{end}}
-{{with .R.Source}}{{if .Error}}<p>{{.Error}}</p>{{end}}{{end}}
-{{if not (and .R.Snapshot .R.Snapshot.Comparison)}}<p>Fingerprint <code>{{.R.Fingerprint}}</code> · ? means insufficient evidence.</p>
-<table><tr><th>Detector</th><th>Result</th><th>Activation</th></tr>
-{{range .R.Findings}}<tr><td>{{.ID}}</td><td>{{if eq .Status "DETECTED"}}<strong>{{.Status}}</strong>{{else}}{{.Status}}{{end}}</td><td>{{.Activation}}</td></tr>{{end}}</table>
-{{end}}<h2>Evidence and provenance</h2><pre>{{.Data}}</pre></html>
+<section>
+<h1>{{if eq .Status "DIFFERENT"}}Fees vary by pool{{else if eq .Status "SAME"}}Measured fees match{{else}}Too few measurements{{end}}</h1>
+<p>PancakeSwap V2 · {{.Measured}} measured{{if .Unknown}} · <span class="warn">{{.Unknown}} unresolved</span>{{end}}</p>
+{{with .Spread}}{{if or .BuyBPS .SellBPS .ReferenceBPS}}<p>Spread · Buy <strong>{{.BuyBPS}} bps</strong> · Sell <strong>{{.SellBPS}} bps</strong>{{if .ReferenceBPS}} · Reference {{.ReferenceBPS}} bps{{end}}</p>{{end}}{{end}}
+{{if or .Discovery.Failed .Discovery.Omitted (eq .Discovery.Status "UNAVAILABLE") (eq .Discovery.Status "PARTIAL") (and .Index (or .Index.Truncated (ne .Index.Status "READY")))}}<p class="warn">Partial coverage</p>{{end}}
+</section>
+{{if .Verified}}
+<table><thead><tr><th>Quote</th><th>Buy</th><th>Sell</th><th>Reference</th></tr></thead>
+<tbody>{{range .Pairs}}{{if eq .PairStatus "VERIFIED"}}
+<tr><td title="{{.Quote}}">{{short .Symbol}}</td>
+{{if and .Fees .Fees.Rates}}{{with .Fees.Rates}}<td>{{pct .BuyBPS}}</td><td>{{pct .SellBPS}}</td><td>{{pct .ReferenceBPS}}</td>{{end}}
+{{else}}<td colspan="3" class="warn">Unknown</td>{{end}}</tr>
+{{end}}{{end}}</tbody></table>
+{{end}}
+<details><summary>Pool details · {{len .Pairs}} quotes</summary>
+<p>Block {{$.R.Snapshot.Block}} · {{.Amount}} raw units · {{.Status}}</p>
+{{with .Index}}<p>PostgreSQL · {{.Status}} · {{.First}}–{{.Through}}</p>{{end}}
+{{if .Discovery.Status}}<p>PairCreated · {{.Discovery.Status}} · {{.Discovery.FromBlock}}–{{.Discovery.ToBlock}}</p>{{end}}
+{{range .Pairs}}<p><strong>{{.Symbol}}</strong> · {{.PairStatus}} {{.Source}} {{with .Fees}}{{.Reason}}{{end}}{{if .Pair}}<br><code>{{.Pair}}</code>{{end}}</p>{{end}}
+</details>
+{{else}}
+<section><h1>PancakeSwap V2</h1><p>Pair · {{.PairStatus}}</p>
+{{with .Fees}}{{with .Rates}}<p>Buy <strong>{{pct .BuyBPS}}</strong> · Sell <strong>{{pct .SellBPS}}</strong> · Reference {{pct .ReferenceBPS}}</p>{{else}}<p>{{.Reason}}</p>{{end}}{{end}}</section>
+{{end}}
+{{else}}
+<section><h1>Behavior report</h1>{{with .R.Source}}{{if .Error}}<p>{{.Error}}</p>{{end}}{{end}}
+{{range .R.Findings}}{{if eq .Status "DETECTED"}}<p><strong>{{.ID}}</strong> · {{.Status}}</p>{{end}}{{end}}
+{{if eq .R.Fingerprint "????????"}}<p>Insufficient evidence</p>{{end}}</section>
+<details><summary>All checks · {{len .R.Findings}}</summary>
+{{range .R.Findings}}<p>{{.ID}} · {{.Status}} · Activation {{.Activation}}</p>{{end}}</details>
+{{end}}
+<details><summary>Raw JSON</summary><pre>{{.Data}}</pre></details>
+</article></main></body></html>

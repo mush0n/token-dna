@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"strings"
 
 	"github.com/mush0n/token-dna/internal/app"
 )
@@ -14,6 +15,12 @@ import (
 var markup string
 
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
+	"short": func(s string) string {
+		if len(s) == 42 && strings.HasPrefix(s, "0x") {
+			return s[:6] + "…" + s[38:]
+		}
+		return s
+	},
 	"pct": func(bps uint64) string { return fmt.Sprintf("%d.%02d%%", bps/100, bps%100) },
 }).Parse(markup))
 
