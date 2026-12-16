@@ -33,7 +33,9 @@ func units(raw string, decimals *uint8) string {
 }
 
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
-	"units": units,
+	"units":  units,
+	"serial": func(i int) string { return fmt.Sprintf("%02d", i+1) },
+	"cards":  cards, "rings": rings, "palette": palette,
 	"short": func(s string) string {
 		if len(s) == 42 && strings.HasPrefix(s, "0x") {
 			return s[:6] + "…" + s[38:]

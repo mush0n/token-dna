@@ -24,3 +24,24 @@ func TestCompactComparison(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestFeeCardStates(t *testing.T) {
+	for _, tc := range []struct {
+		fees  *fees.Measurement
+		label string
+	}{
+		{nil, "Not measured"},
+		{&fees.Measurement{Status: "UNKNOWN", Reason: "RPC unavailable"}, "Unknown"},
+		{&fees.Measurement{Status: "MEASURED", Rates: &fees.Rates{}}, "Measured"},
+	} {
+		s := &bsc.Snapshot{Symbol: "BIB", PairStatus: "VERIFIED", Quote: "USDT", Fees: tc.fees}
+		var out bytes.Buffer
+		if err := Render(&out, app.Result{Snapshot: s}, true); err != nil {
+			t.Fatal(err)
+		}
+		visible, _, _ := strings.Cut(out.String(), "<details>")
+		if !strings.Contains(visible, ">"+tc.label+"<") || strings.Contains(visible, "0.00%") != (tc.label == "Measured") {
+			t.Fatal(tc.label)
+		}
+	}
+}
