@@ -20,7 +20,7 @@ This mode runs the CLI without starting the API. The validator exists only for t
 
 ## Recorded run
 
-Fee Detector commit `826c28d`, BSC fork block `139642266`, local deployment block `139642267`. Mining 15 additional local blocks makes TokenDNA's head-minus-15 snapshot resolve to the deployment block. The local block hash differs from the canonical chain.
+Fee Detector commit `826c28d`, BSC fork block `139643668`, local deployment block `139643669`. Mining 15 additional local blocks makes TokenDNA's head-minus-15 snapshot resolve to the deployment block. The local block hash differs from the canonical chain.
 
 | Pool | Buy bps | Sell bps | Reference bps | Checked through |
 |---|---:|---:|---:|---|
@@ -32,3 +32,9 @@ Fee Detector commit `826c28d`, BSC fork block `139642266`, local deployment bloc
 | TAXED_V3_TOKEN / WBNB V3 | 100 | 100 | 100 | Contract only |
 
 All successful probes used 10,000 raw units and returned status code zero. The USDT and WBNB pairs for TAXED_TOKEN come from `test/TokenValidatorFork.t.sol`. Discovery also found a CAKE pair for TAXED_TOKEN. USDC, BUSD and FDUSD returned no pair for that token. The buy and sell spreads were both 200 bps. The two additional V2 controls use tokens from that file. A separate CAKE probe at 2^112 raw units returned `UNKNOWN` with no rates. A changed live fee or pool can cause a later run at a different height to fail these expectations.
+
+## Pair discovery checks
+
+The suite checks the existing token against a one-block window, then deploys three mock tokens on Anvil. It uses the middle address as input so the factory emits one event per indexed position. The forked PancakeSwap V2 factory creates two pools outside the default quote list. Each pool receives local token balances and a reserve sync.
+
+At local block 139643697 the 12-block window returned both pools. The first measured 0% buy and sell. The second measured 2% buy and 3% sell. The suite repeats the comparison with both quotes configured and a one-block window, then through a loopback proxy that rejects eth_getLogs. Both fallback runs must measure both pools. Set E2E_EVENT_HTML to a writable file path to save the synthetic event report.

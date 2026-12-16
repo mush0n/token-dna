@@ -9,6 +9,8 @@ import subprocess as sp
 import tempfile
 import time
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -78,19 +80,112 @@ def deploy(port, bytecode):
     check("anvil" in rpc(port, "web3_clientVersion", []).lower(), "expected local Anvil")
     check(rpc(port, "eth_chainId", []) == "0x38", "expected chain 56")
     sender = rpc(port, "eth_accounts", [])[0]
-    tx = rpc(port, "eth_sendTransaction", [{"from": sender, "data": bytecode, "gas": hex(8000000)}])
-    for _ in range(100):
-        receipt = rpc(port, "eth_getTransactionReceipt", [tx])
-        if receipt:
-            break
-        time.sleep(0.1)
-    check(receipt and receipt["status"] == "0x1", receipt)
+    receipt = local_tx(port, sender, bytecode)
     validator = receipt["contractAddress"]
     block = receipt["blockNumber"]
     rpc(port, "anvil_mine", ["0xf"])
     check(rpc(port, "eth_getCode", [validator, block]) != "0x", "missing local code")
     print("Local deployment", validator, "at", int(block, 16), flush=True,file=sys.stderr)
     return validator, block
+
+
+def local_tx(port, sender, data, to=None):
+    tx_input = {"from": sender, "data": data, "gas": hex(8000000)}
+    if to:
+        tx_input["to"] = to
+    tx = rpc(port, "eth_sendTransaction", [tx_input])
+    for _ in range(100):
+        receipt = rpc(port, "eth_getTransactionReceipt", [tx])
+        if receipt:
+            break
+        time.sleep(0.1)
+    check(receipt and receipt["status"] == "0x1", receipt)
+    return receipt
+
+
+@contextmanager
+def without_logs(port):
+    """Forward reads to the fork while simulating a provider without eth_getLogs."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            reply = {"jsonrpc": "2.0", "id": req["id"]}
+            if req["method"] in {"eth_chainId", "eth_blockNumber", "eth_getBlockByNumber",
+                                 "eth_getCode", "eth_call"}:
+                reply["result"] = rpc(port, req["method"], req["params"])
+            else:
+                reply["error"] = {"code": -32601, "message": "method unavailable"}
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(reply).encode())
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def event_suite(binary, port, env):
+    """Exercise both indexed positions using the actual PancakeSwap factory on Anvil."""
+    factory = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73"
+    sender = rpc(port, "eth_accounts", [])[0]
+    sp.run(["forge", "build", "--offline", "test/mocks/MockFeeOnTransferToken.sol"],
+           cwd=DETECTOR, check=True, stdout=sys.stderr)
+    artifact = DETECTOR / "out/MockFeeOnTransferToken.sol/MockFeeOnTransferToken.json"
+    code = json.loads(artifact.read_text())["bytecode"]["object"]
+    args = output("cast", "abi-encode", "f(string,string,uint256,uint256,uint256)",
+                  "Local", "LOCAL", "0", "0", "0")
+    low, token, high = sorted(local_tx(port, sender, code + args[2:])["contractAddress"]
+                              for _ in range(3))
+
+    def send(to, signature, *params):
+        data = output("cast", "calldata", signature, *map(str, params))
+        return local_tx(port, sender, data, to)
+
+    expected = {}
+    for quote, buy, sell in [(low, 0, 0), (high, 200, 300)]:
+        receipt = send(factory, "createPair(address,address)", token, quote)
+        event = next(log for log in receipt["logs"] if log["address"].lower() == factory)
+        pair = "0x" + event["data"][26:66]
+        expected[quote] = (pair, int(receipt["blockNumber"], 16), buy, sell)
+        for asset in (token, quote):
+            send(asset, "mint(address,uint256)", pair, 10**18)
+        send(pair, "sync()")
+        send(token, "setPoolWithFees(address,uint256,uint256)", pair, buy, sell)
+    rpc(port, "anvil_mine", ["0xf"])
+    # Restrict the event range to locally mined blocks.
+    local = dict(env, BSC_LOG_BLOCKS="12")
+    result = json.loads(output(binary, "compare", token, env=local))["Snapshot"]["Comparison"]
+    print("Fork event discovery", result["Discovery"], result.get("Spread"), flush=True)
+    check(result["Discovery"]["Found"] == 2 and result["Discovery"]["Status"] == "WINDOW_SCANNED", result)
+    check(result["Verified"] == result["Measured"] == 2 and result["Status"] == "DIFFERENT", result)
+    rows = {row["Quote"]: row for row in result["Pairs"] if row["Source"] == "PairCreated"}
+    for quote, (pair, height, buy, sell) in expected.items():
+        row = rows[quote]
+        check(row["Event"]["Block"] == height and row["Pair"] == pair, row)
+        check(row["Fees"]["Rates"] == {"BuyBPS": buy, "SellBPS": sell, "ReferenceBPS": 0}, row)
+    if os.getenv("E2E_EVENT_HTML"):
+        html = output(binary, "-html", "compare", token, env=local)
+        check("PairCreated" in html and "3.00%" in html, "missing event evidence")
+        Path(os.environ["E2E_EVENT_HTML"]).write_text(html)
+    # Older pairs outside a one-block window remain available via getPair.
+    fallback = dict(local, BSC_LOG_BLOCKS="1", BSC_EXTRA_QUOTES=low + "," + high)
+    result = json.loads(output(binary, "compare", token, env=fallback))["Snapshot"]["Comparison"]
+    check(result["Discovery"]["Found"] == 0 and result["Measured"] == 2, result)
+    check(all(row["Source"] == "getPair" for row in result["Pairs"]), result)
+    with without_logs(port) as proxy:
+        blocked = dict(fallback, BSC_RPC_URL=proxy, BSC_LOG_BLOCKS="12")
+        degraded = json.loads(output(binary, "compare", token, env=blocked))["Snapshot"]["Comparison"]
+        check(degraded["Discovery"]["Status"] == "UNAVAILABLE", degraded)
+        check(degraded["Measured"] == 2 and degraded["Spread"] == result["Spread"], degraded)
+    print("Both indexed positions, empty window and disabled-log fallback passed", flush=True)
 
 
 def measure(port, validator, block, method, token, pool):
@@ -106,6 +201,7 @@ def measure(port, validator, block, method, token, pool):
 def suite(binary, port, validator, block):
     env = dict(os.environ, BSC_RPC_URL=f"http://127.0.0.1:{port}", BSC_TOKEN_VALIDATOR=validator)
     env.pop("BSC_EXTRA_QUOTES", None)
+    env["BSC_LOG_BLOCKS"] = "1"
     cases = [
         ("TAXED/USDT", TAXED, USDT, "0x1eb23c1f06856d57bc769520cf12e9a21cb65140", [200,200,0]),
         ("TAXED/WBNB", TAXED, WBNB, "0x1e6063857722f81fd8967f119881f7be3475a428", [0,0,0]),
@@ -161,6 +257,7 @@ def suite(binary, port, validator, block):
     direct = measure(port,validator,block,"validateV3ByPool","0x3ade350e05f631f946b6d2b1a2deaaf95dcb243a","0x18b9a211b6bb1ed6b0f1da36d0cbe2a2201b9a25")
     check(direct == [100,100,100], direct)
     print("V3 contract only", direct)
+    event_suite(binary, port, env)
 
 
 def main():

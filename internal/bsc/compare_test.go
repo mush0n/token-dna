@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mush0n/token-dna/internal/discovery"
 	"github.com/mush0n/token-dna/internal/fees"
 )
 
@@ -49,5 +50,17 @@ func TestCandidates(t *testing.T) {
 	}
 	if _, err := Compare(context.Background(), wbnb, "0"); err != ErrInput {
 		t.Fatal(err)
+	}
+}
+
+func TestMergeEventAndFallback(t *testing.T) {
+	rows, err := candidates("0x"+strings.Repeat("1", 40), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Comparison{Pairs: rows}
+	c.merge([]discovery.Event{{Quote: wbnb, Block: 10}, {Quote: "0x" + strings.Repeat("2", 40), Block: 20}})
+	if len(c.Pairs) != 7 || c.Pairs[0].Symbol != "WBNB" || c.Pairs[0].Event.Block != 10 || c.Pairs[6].Event.Block != 20 || c.Pairs[1].Source != "getPair" {
+		t.Fatal(c.Pairs)
 	}
 }

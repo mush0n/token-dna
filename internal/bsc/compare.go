@@ -3,7 +3,9 @@ package bsc
 import (
 	"context"
 	"errors"
+	"github.com/mush0n/token-dna/internal/discovery"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -12,11 +14,14 @@ import (
 )
 
 type PairResult struct {
+	Source                          string
+	Event                           *discovery.Event `json:"Event,omitempty"`
 	Symbol, Quote, Pair, PairStatus string
 	Fees                            *fees.Measurement `json:"Fees,omitempty"`
 }
 
 type Comparison struct {
+	Discovery                   discovery.Coverage
 	Amount, Status              string
 	Verified, Measured, Unknown int
 	Spread                      *fees.Rates `json:"Spread,omitempty"`
@@ -50,7 +55,7 @@ func candidates(token, extra string) ([]PairResult, error) {
 			continue
 		}
 		seen[q[1]] = true
-		rows = append(rows, PairResult{Symbol: q[0], Quote: q[1], PairStatus: "UNKNOWN"})
+		rows = append(rows, PairResult{Source: "getPair", Symbol: q[0], Quote: q[1], PairStatus: "UNKNOWN"})
 	}
 	if len(rows) > 16 {
 		return nil, errors.New("BSC_EXTRA_QUOTES exceeds 16 total candidates")
@@ -69,6 +74,13 @@ func Compare(ctx context.Context, addr, amount string) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	window := uint64(10000)
+	if raw := os.Getenv("BSC_LOG_BLOCKS"); raw != "" {
+		window, err = strconv.ParseUint(raw, 10, 64)
+		if err != nil || window == 0 || window > 1000000 {
+			return nil, errors.New("BSC_LOG_BLOCKS must be 1 to 1000000")
+		}
+	}
 	validator := os.Getenv("BSC_TOKEN_VALIDATOR")
 	ctx, cancel := context.WithTimeout(ctx, 115*time.Second)
 	defer cancel()
@@ -78,6 +90,17 @@ func Compare(ctx context.Context, addr, amount string) (*Snapshot, error) {
 		// Reserve time for the closing block hash check, even on a slow fork.
 		work, stop := context.WithTimeout(ctx, 105*time.Second)
 		defer stop()
+		end, _ := strconv.ParseUint(s.Block[2:], 16, 64)
+		start := uint64(0)
+		if end >= window {
+			start = end - window + 1
+		}
+		logCtx, cancelLogs := context.WithTimeout(work, 12*time.Second)
+		events, coverage := discovery.Scan(logCtx, url.call, factory, s.Address, start, end)
+		cancelLogs()
+		c.Discovery = coverage
+		c.merge(events)
+		rows = c.Pairs
 		var wg sync.WaitGroup
 		slots := make(chan struct{}, 3)
 		for i := range rows {
@@ -94,6 +117,10 @@ func Compare(ctx context.Context, addr, amount string) (*Snapshot, error) {
 				defer done()
 				candidate := Snapshot{Address: s.Address, Quote: row.Quote, Block: s.Block, PairStatus: "UNKNOWN"}
 				url.pair(pairCtx, &candidate)
+				if row.Event != nil && candidate.Pair != row.Event.Pair {
+					row.PairStatus = "UNKNOWN"
+					return
+				}
 				row.Pair, row.PairStatus = candidate.Pair, candidate.PairStatus
 				if row.PairStatus == "VERIFIED" {
 					row.Fees = fees.Measure(pairCtx, url.call, validator, s.Address, row.Pair, amount, s.Block)
@@ -140,5 +167,28 @@ func (c *Comparison) summarize() {
 	c.Status = "SAME"
 	if low != high {
 		c.Status = "DIFFERENT"
+	}
+}
+
+// Keep fallback candidates even on a successful scan: older pools may have
+// been created before the configured log window.
+func (c *Comparison) merge(events []discovery.Event) {
+	indices := make(map[string]int)
+	for i, row := range c.Pairs {
+		indices[row.Quote] = i
+	}
+	for _, event := range events {
+		i, exists := indices[event.Quote]
+		if !exists {
+			if len(c.Pairs) >= 48 {
+				c.Discovery.Omitted++
+				continue
+			}
+			i = len(c.Pairs)
+			c.Pairs = append(c.Pairs, PairResult{Symbol: event.Quote, Quote: event.Quote, PairStatus: "UNKNOWN"})
+			indices[event.Quote] = i
+		}
+		c.Pairs[i].Source = "PairCreated"
+		c.Pairs[i].Event = &event
 	}
 }

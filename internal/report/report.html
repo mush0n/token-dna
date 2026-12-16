@@ -5,15 +5,16 @@
 {{with .Comparison}}
 <p>PancakeSwap V2 · <code>{{$.R.Snapshot.Address}}</code> · block {{$.R.Snapshot.Block}}</p>
 <p>{{.Amount}} raw units · {{len .Pairs}} quotes checked · {{.Verified}} verified · {{.Measured}} measured · {{.Unknown}} unresolved</p>
+{{with .Discovery}}<p>PairCreated · blocks {{.FromBlock}}–{{.ToBlock}} · {{.Status}} · {{.Found}} event pairs · {{.Omitted}} omitted · {{.Failed}} failed queries</p>{{end}}
 <div class="metric"><strong>{{.Status}}</strong> among measured pairs
 {{with .Spread}}<br>High minus low in basis points · Buy {{.BuyBPS}} · Sell {{.SellBPS}} · Reference {{.ReferenceBPS}}
 {{else}}<br>At least two successful measurements are required.{{end}}</div>
 <div class="scroll"><table><thead><tr><th>Quote / pair address</th><th>Buy</th><th>Sell</th><th>Reference</th><th>Result</th></tr></thead>
-<tbody>{{range .Pairs}}<tr><td>{{.Symbol}}<small>{{.Pair}}</small></td>
+<tbody>{{range .Pairs}}<tr><td>{{.Symbol}}<small>{{.Pair}}</small><small>{{.Source}}{{with .Event}} · block {{.Block}}{{end}}</small></td>
 {{if and .Fees .Fees.Rates}}<td>{{pct .Fees.Rates.BuyBPS}}</td><td>{{pct .Fees.Rates.SellBPS}}</td><td>{{pct .Fees.Rates.ReferenceBPS}}</td>
 {{else}}<td>—</td><td>—</td><td>—</td>{{end}}
 <td>{{with .Fees}}{{.Status}}<small>{{.Reason}}</small>{{else}}{{.PairStatus}}{{end}}</td></tr>{{end}}</tbody></table></div>
-<p>Only the listed quotes were checked. Unavailable rates are excluded from the spread.</p>
+<p>Discovery combines recent events and configured quotes. Older pools may be missing. Unavailable rates are excluded from the spread.</p>
 {{else}}<p>Block {{.Block}} · V2 pair {{.PairStatus}} {{.Pair}}</p><p>Chain data only. No source or replay attached.</p>
 {{with .Fees}}<h2>V2 transfer fees</h2><p>{{.Status}} · {{.Amount}} raw units {{.Reason}}</p>
 {{with .Rates}}<p>Buy {{.BuyBPS}} bps · Sell {{.SellBPS}} bps · Reference {{.ReferenceBPS}} bps</p>{{end}}{{end}}{{end}}{{end}}

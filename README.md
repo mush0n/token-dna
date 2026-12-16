@@ -29,7 +29,12 @@ go run . -amount 10000 -html compare "$TOKEN" > comparison.html
 curl -fsS "http://127.0.0.1:18761/v1/bsc/$TOKEN/compare?amount=10000&format=html"
 ```
 
-The comparison defaults to 10,000 raw units. It queries the PancakeSwap V2 factory for WBNB, USDT, USDC, BUSD, FDUSD and CAKE. To include other quotes, set `BSC_EXTRA_QUOTES` to comma-separated token addresses. Duplicates and the input token are skipped. The limit is 16 distinct candidates. Pairs outside this list or on other factories are outside the search.
+The comparison defaults to 10,000 raw units. [Pair discovery](internal/discovery/events.go) scans PancakeSwap V2 `PairCreated` logs for the input token in either indexed position. It merges event quotes with WBNB, USDT, USDC, BUSD, FDUSD and CAKE. Each candidate must pass `getPair`, token and factory checks at the pinned block. If logs are unavailable, configured quotes still work.
+
+- `BSC_LOG_BLOCKS` sets the recent search window. The default is 10,000 blocks and the allowed range is 1–1,000,000. A 12-second discovery budget can limit coverage.
+- `BSC_EXTRA_QUOTES` adds comma-separated addresses for older pairs. The fallback list supports 16 distinct quotes including defaults, excluding the input token. The comparison checks up to 48 candidates including event discoveries.
+- `Snapshot.Comparison.Discovery` reports the requested block range, query counts, events found after deduplication and omitted candidates. `WINDOW_SCANNED` covers only the requested window. `PARTIAL` or `UNAVAILABLE` indicates incomplete log coverage. Earlier pools with unconfigured quotes may be missed.
+- Each row identifies its `Source`. Event rows include the pair address and creation block. A mismatch between the event and on-chain pair lookup leaves the row unknown.
 
 Read `Snapshot.Comparison.Pairs` for addresses, verification status, measurements and errors. Each verified pair uses the same amount, validator and block. Missing configuration leaves measurements unknown. No source metadata is requested in comparison mode.
 
@@ -119,12 +124,14 @@ flowchart LR
     J --> K[PostgreSQL history]
     K --> L[Dashboard and watchlist]
     L --> M[Change alerts]
-    N[PairCreated events] --> O[Worker queue]
+    B --> N[PairCreated event scan]
+    N --> D
+    N --> O[Worker queue]
     O --> A
     classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
-    class A,B,C,D,E,F,G,H,I,J,P live
-    class K,L,M,N,O future
+    class A,B,C,D,E,F,G,H,I,J,P,N live
+    class K,L,M,O future
 ```
 
 ## Quick start
