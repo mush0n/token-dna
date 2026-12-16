@@ -18,12 +18,15 @@ Open [BIB](http://127.0.0.1:18761/?demo=bib) for a saved fork result, or try [Bu
 
 ### 2. Check a token on a local BSC fork
 
-Install Python 3.9+, Foundry (Anvil, Forge and Cast) and cache Solidity 0.8.18 for the offline build. Place the Fee Detector checkout at `../erc20-fee-on-transfer-detector` or set `FEE_DETECTOR_DIR` to its absolute path.
+Install Python 3.9+, Foundry (Anvil, Forge and Cast) and cache Solidity 0.8.18 for the offline build. The runner initializes the pinned [Fee Detector](contracts/fee-detector) and its nested dependencies on first use. A normal Git clone is enough. The first run needs Git and network access unless you cloned with `--recurse-submodules`.
 
 ```sh
-git -C "${FEE_DETECTOR_DIR:-../erc20-fee-on-transfer-detector}" submodule update --init --recursive
+git clone https://github.com/mush0n/token-dna.git
+cd token-dna
 python3 tests/e2e/bsc_fork.py --serve
 ```
+
+Already cloned? Run only the Python command from the repository root. After pulling a dependency update, run `git submodule update --init --recursive`.
 
 The [runner](tests/e2e/README.md) forks BSC, deploys TokenValidator **only to Anvil**, mines 15 blocks and starts the Go server. No wallet or mainnet deployment is required. Set `BSC_FORK_URL` to override the public upstream or `BSC_FORK_BLOCK` to reproduce a specific height.
 

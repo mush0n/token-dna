@@ -1,6 +1,8 @@
 # Local BSC fork integration test
 
-From the TokenDNA root, run the following command with Go, Python 3.9+, Anvil, Forge, Cast and a cached Solidity 0.8.18 compiler. The Fee Detector checkout needs initialized submodules. Its default location is `../erc20-fee-on-transfer-detector`. Override it with `FEE_DETECTOR_DIR`.
+From the TokenDNA root, run the following command with Go, Python 3.9+, Anvil, Forge, Cast and a cached Solidity 0.8.18 compiler. The runner initializes the pinned `contracts/fee-detector` Git submodule and its dependencies on first use. For offline contract builds, fetch them ahead of time with `git submodule update --init --recursive`. The fork still needs a BSC RPC.
+
+After pulling changes to the pin, run `git submodule update --init --recursive` again. To test a different checkout, set `FEE_DETECTOR_DIR` to its absolute path and initialize its dependencies yourself. This override bypasses the pinned version.
 
 ```sh
 python3 tests/e2e/bsc_fork.py

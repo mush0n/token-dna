@@ -16,7 +16,9 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
-DETECTOR = Path(os.getenv("FEE_DETECTOR_DIR", ROOT.parent / "erc20-fee-on-transfer-detector")).resolve()
+DETECTOR_PATH = "contracts/fee-detector"
+OVERRIDE = os.getenv("FEE_DETECTOR_DIR")
+DETECTOR = Path(OVERRIDE).resolve() if OVERRIDE else ROOT / DETECTOR_PATH
 UPSTREAM = os.getenv("BSC_FORK_URL", "https://bsc-dataseed.bnbchain.org")
 WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"
 USDT = "0x55d398326f99059ff775485246999027b3197955"
@@ -342,6 +344,22 @@ def suite(binary, port, validator, block):
     event_suite(binary, port, env)
 
 
+def prepare_detector():
+    required = ("src/TokenValidator.sol", "lib/solmate/src/tokens/ERC20.sol")
+    if not OVERRIDE:
+        update = ["git", "submodule", "update", "--init", "--recursive", "--", DETECTOR_PATH]
+        if not (ROOT / ".git").exists():
+            raise SystemExit("Use a Git clone of TokenDNA or set FEE_DETECTOR_DIR to an initialized checkout.")
+        if not all((DETECTOR / path).is_file() for path in required):
+            sp.run(update, check=True, stdout=sys.stderr)
+        status = sp.check_output(["git", "submodule", "status", "--recursive", "--", DETECTOR_PATH], text=True)
+        if not status or any(line.startswith(("+", "-", "U")) for line in status.splitlines()):
+            raise SystemExit("Detector dependency mismatch. Review local changes, then run: " + " ".join(update))
+    for path in required:
+        if not (DETECTOR / path).is_file():
+            raise SystemExit(f"Missing {DETECTOR / path}. Check FEE_DETECTOR_DIR and initialize its submodules.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true", help="serve the local fee checker with Anvil")
@@ -350,6 +368,7 @@ def main():
     parser.add_argument("--html", action="store_true", help="emit an HTML comparison")
     options = parser.parse_args()
     os.chdir(ROOT)
+    prepare_detector()
     sp.run(["forge","build","--offline","src/TokenValidator.sol"], cwd=DETECTOR, check=True, stdout=sys.stderr)
     artifact = json.loads((DETECTOR / "out/TokenValidator.sol/TokenValidator.json").read_text())
     args = output("cast","abi-encode","f((address,address,address,uint256,address,address))",CONFIG)

@@ -1,0 +1,3 @@
+[submodule "contracts/fee-detector"]
+	path = contracts/fee-detector
+	url = https://github.com/tuanha-98/erc20-fee-on-transfer-detector.git

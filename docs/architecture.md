@@ -6,6 +6,7 @@ One Go executable exposes a CLI and a local HTTP server. Both use the same scan 
 
 ```text
 main.go                      CLI flags, files and server startup
+contracts/fee-detector/      Pinned Git submodule for local TokenValidator builds
 internal/
   app/                       Scan request, orchestration and result envelope
   httpapi/                   HTTP routing, admission control and response headers
