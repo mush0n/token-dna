@@ -4,11 +4,13 @@ TokenDNA reads BSC token and pool balances, traces a **pool burn on sell** patte
 
 | Input | Evidence | Supported findings |
 |---|---|---|
-| BSC token address | Pinned bytecode, source metadata, supply, V2 pair, balances and reserves | Snapshot only. All eight behaviors remain unknown. |
+| BSC token address | Pinned bytecode, source metadata, supply, V2 pair, balances and reserves | Optional V2 fee measurement. All eight behavior rules remain unknown. |
 | Trusted Solidity file | Compiler AST, line numbers and call paths | Pool burn only |
 | Synthetic JSON replay | Ordered observations from a test scenario | Eight fixture rules |
 
 These modes run independently. A replay result cannot establish behavior for a deployed address.
+
+See [Project structure and integration plan](docs/architecture.md) for package boundaries and the V2 adapter.
 
 ## Motivation
 
@@ -62,14 +64,14 @@ flowchart TD
     K --> L
 ```
 
-The [Go rule](main.go) looks for the following sequence.
+The [Go rule](internal/analysis/source.go) looks for the following sequence.
 
 1. The contract checks whether the recipient matches a stored address.
 2. It debits the recipient and credits the burn address by the same amount.
 3. It calls `sync()` on the recipient.
 4. It debits the seller and credits the recipient with the full transfer amount.
 
-The [TypeScript extractor](analyzer.mts) follows declaration IDs, so renaming a helper or variable preserves the match. In the pool fixture, `Path: [10, 12]` traces the branch on line 10 to the helper call on line 12. `Line: 19` identifies the debit inside that helper. `Src` records the byte offset, byte length and source file index.
+The [TypeScript extractor](analyzer/extract.mts) follows declaration IDs, so renaming a helper or variable preserves the match. In the pool fixture, `Path: [10, 12]` traces the branch on line 10 to the helper call on line 12. `Line: 19` identifies the debit inside that helper. `Src` records the byte offset, byte length and source file index.
 
 ## Feature map
 
@@ -84,6 +86,8 @@ flowchart LR
     F[Local Solidity] --> G[AST and pool burn rule]
     H[Synthetic observations] --> I[Eight replay rules]
     C --> J[JSON or HTML report]
+    D --> P[Optional TokenValidator V2 measurement]
+    P --> J
     E --> J
     G --> J
     I --> J
@@ -94,7 +98,7 @@ flowchart LR
     O --> A
     classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
-    class A,B,C,D,E,F,G,H,I,J live
+    class A,B,C,D,E,F,G,H,I,J,P live
     class K,L,M,N,O future
 ```
 
@@ -126,7 +130,7 @@ The report envelope now nests the original Solidity result under `Source`. Clien
 
 ## BSC snapshots
 
-The [collector](bsc.go) uses a [BNB Chain public endpoint](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) by default. Set `BSC_RPC_URL` to change providers. The provider sees the requested addresses. The collector also sends the token address to [Sourcify](https://sourcify.dev/) for public source metadata. No wallet or signing key is needed.
+The [collector](internal/bsc/collector.go) uses a [BNB Chain public endpoint](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) by default. Set `BSC_RPC_URL` to change providers. The provider sees the requested addresses. The collector also sends the token address to [Sourcify](https://sourcify.dev/) for public source metadata. No wallet or signing key is needed.
 
 1. Check chain ID 56. Pin the block 15 heights behind the head. Reject empty code or a changed block hash.
 2. Query PancakeSwap V2 for the token and WBNB. Override WBNB with `-quote 0x...` before `bsc`, or use the HTTP query parameter `quote`. A verified pair must return the expected factory and both tokens in sorted order.
@@ -135,9 +139,25 @@ The [collector](bsc.go) uses a [BNB Chain public endpoint](https://docs.bnbchain
 
 A balance and a reserve measured at a single height cannot establish which transfers occurred. The BSC mode leaves the behavior fingerprint at `????????`.
 
+## Optional Fee-on-Transfer measurement
+
+Set `BSC_TOKEN_VALIDATOR` to a trusted deployment of TokenValidator on chain 56 in the process running the CLI or server. No deployment address is bundled. Pass an explicit positive raw token amount to opt in.
+
+```sh
+go run . -amount 10000 bsc 0x55d398326f99059ff775485246999027b3197955
+curl -fsS 'http://127.0.0.1:18761/v1/bsc/0x55d398326f99059ff775485246999027b3197955?amount=10000'
+```
+
+The [V2 adapter](internal/fees/v2.go) calls `validateV2ByPool` using the verified pair and pinned block. Without an amount, the collector skips the call and omits `Snapshot.Fees`. With an amount, check `Snapshot.Fees.Status` before reading rates.
+
+- `MEASURED` carries `Rates.BuyBPS`, `Rates.SellBPS` and `Rates.ReferenceBPS`. 100 basis points equal 1%. The reference transfer uses the validator's configured recipient.
+- `UNKNOWN` carries a reason and any returned error codes. Missing configuration, an unverified pair, a failed call or invalid ABI data cannot produce a zero-fee measurement.
+
+Measurements apply to this amount, pair, validator and block. They exclude gas, slippage and AMM fees. A successful probe does not guarantee a swap or explain the cause of a balance change.
+
 ## Replay rules
 
-[The example replay](fixtures/replay.json) contains eight independent synthetic scenarios. Each path must match one complete sequence in [rules.go](rules.go). Every observation in a path shares a subject and has a positive synthetic line number. The producer supplies semantic observations, including assertions about authorization and caps. The evaluator does not independently establish those assertions.
+[The example replay](fixtures/replay.json) contains eight independent synthetic scenarios. Each path must match one complete sequence in [rules.go](internal/analysis/rules.go). Every observation in a path shares a subject and has a positive synthetic line number. The producer supplies semantic observations, including assertions about authorization and caps. The evaluator does not independently establish those assertions.
 
 | Fingerprint position | Rule | Evidence required in a single scenario |
 |---|---|---|

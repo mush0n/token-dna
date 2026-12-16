@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>TokenDNA report</title><style>body{font:16px system-ui;color:#173047;margin:4% auto;max-width:960px;padding:1rem}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:.65rem;border-bottom:1px solid #adc}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff5fa;padding:1rem}strong{color:#087563}</style>
+<h1>TokenDNA · {{if .R.Snapshot}}BSC snapshot{{else if .R.Source}}Local Solidity{{else}}Fixture replay{{end}}</h1>
+{{with .R.Snapshot}}<p>Block {{.Block}} · V2 pair {{.PairStatus}} {{.Pair}}</p><p>Chain data only. No source or replay attached.</p>
+{{with .Fees}}<h2>V2 transfer fees</h2><p>{{.Status}} · {{.Amount}} raw units {{.Reason}}</p>
+{{with .Rates}}<p>Buy {{.BuyBPS}} bps · Sell {{.SellBPS}} bps · Reference {{.ReferenceBPS}} bps</p>{{end}}{{end}}{{end}}
+{{with .R.Source}}{{if .Error}}<p>{{.Error}}</p>{{end}}{{end}}
+<p>Fingerprint <code>{{.R.Fingerprint}}</code> · ? means insufficient evidence.</p>
+<table><tr><th>Detector</th><th>Result</th><th>Activation</th></tr>
+{{range .R.Findings}}<tr><td>{{.ID}}</td><td>{{if eq .Status "DETECTED"}}<strong>{{.Status}}</strong>{{else}}{{.Status}}{{end}}</td><td>{{.Activation}}</td></tr>{{end}}</table>
+<h2>Evidence and provenance</h2><pre>{{.Data}}</pre></html>

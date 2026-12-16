@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/mush0n/token-dna/internal/analysis"
 )
 
 func TestScan(t *testing.T) {
@@ -26,7 +28,7 @@ func TestScan(t *testing.T) {
 		case "Order":
 			s = strings.Replace(strings.Replace(s, "Pool(to).sync();", "", 1), "uint cut", "Pool(to).sync(); uint cut", 1)
 		}
-		r := scan(context.Background(), []byte(s))
+		r := analysis.Scan(context.Background(), []byte(s))
 		want := "UNKNOWN"
 		if name == "Pool" || name == "Rename" {
 			want = "DETECTED"

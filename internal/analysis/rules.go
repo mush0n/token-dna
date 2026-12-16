@@ -1,4 +1,4 @@
-package main
+package analysis
 
 import (
 	"bytes"
@@ -28,9 +28,8 @@ type Finding struct {
 }
 type Result struct {
 	Version      string
-	Snapshot     *Snapshot `json:"Snapshot,omitempty"`
-	Source       *Report   `json:"Source,omitempty"`
-	ReplaySHA256 string    `json:"ReplaySHA256,omitempty"`
+	Source       *Report `json:"Source,omitempty"`
+	ReplaySHA256 string  `json:"ReplaySHA256,omitempty"`
 	Findings     []Finding
 	Fingerprint  string
 }
@@ -62,8 +61,8 @@ var patterns = []pattern{
 	}},
 }
 
-func evaluatePaths(paths [][]Observation, src *Report, s *Snapshot) Result {
-	r := Result{Version: "1", Source: src, Snapshot: s}
+func Evaluate(paths [][]Observation, src *Report) Result {
+	r := Result{Version: "1", Source: src}
 	for i, rule := range patterns {
 		f := Finding{ID: rule.id, Status: "UNKNOWN", Activation: "UNKNOWN"}
 		actions := strings.Fields(rule.sequence)
@@ -96,14 +95,14 @@ func evaluatePaths(paths [][]Observation, src *Report, s *Snapshot) Result {
 	}
 	return r
 }
-func replay(data []byte) (Result, error) {
+func ReplayJSON(data []byte) (Result, error) {
 	var input Replay
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF || input.Version != 1 || len(input.Paths) == 0 {
 		return Result{}, errors.New("invalid v1 replay")
 	}
-	r := evaluatePaths(input.Paths, nil, nil)
+	r := Evaluate(input.Paths, nil)
 	r.ReplaySHA256 = fmt.Sprintf("%x", sha256.Sum256(data))
 	return r, nil
 }
