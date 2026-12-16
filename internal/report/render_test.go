@@ -45,3 +45,21 @@ func TestFeeCardStates(t *testing.T) {
 		}
 	}
 }
+
+func TestPairLogosByAddress(t *testing.T) {
+	s := &bsc.Snapshot{
+		Address: "0x3CB20d96E866D128BC469a6e66505d46D7F9BaBa", Symbol: "BIB",
+		PairStatus: "VERIFIED", Quote: "0x55d398326f99059ff775485246999027b3197955",
+	}
+	var out bytes.Buffer
+	if err := Render(&out, app.Result{Snapshot: s}, true); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "<img src=\"data:image/") != 2 || strings.Contains(out.String(), "#ZgotmplZ") {
+		t.Fatal("missing embedded pair logos")
+	}
+	other := icon("0x"+strings.Repeat("0", 40), "BIB")
+	if other.Image != "" || other.Initial != "B" {
+		t.Fatal("unknown address should use an initial")
+	}
+}

@@ -33,7 +33,7 @@ box-shadow:inset 0 0 0 1px #ffffff65,inset 0 0 40px #ffffff15,0 15px 30px #0003}
 .badge{border-radius:30px;background:#0c0b25a6;padding:6px 10px;letter-spacing:0}
 .badge:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffcc83;margin-right:6px}
 .ok:before{background:#89ffcd}
-h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;margin:15px 4px 0;text-shadow:0 2px 12px #0005}
+h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;margin:0;min-width:0;text-shadow:0 2px 12px #0005}
 .art{width:100%;margin:auto 0 0;padding:9px 0;display:block;overflow:visible}
 .rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:17px;background:#0b0a1fcc;border:1px solid #ffffff40;padding:14px 0;text-align:center}
 .rates div+div{border-left:1px solid #ffffff29}
@@ -41,7 +41,27 @@ h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;marg
 .rates b{font-size:clamp(16px,1.8vw,21px);letter-spacing:-.04em}
 .serial{margin:14px 5px 2px;color:white;text-shadow:0 1px 4px #171323;letter-spacing:0}
 @media(max-width:680px){main{padding-top:18px}.deck{gap:14px}section{padding:20px 0 16px}.rates b{font-size:18px}}
-@media(prefers-reduced-motion:no-preference){.card{transition:transform .25s ease}.card:hover{transform:translateY(-4px)}}
+.pair{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 4px 0}
+.coins{display:flex;flex:none;filter:drop-shadow(0 3px 5px #0b0b213d)}
+.coin{display:grid;place-items:center;border:2px solid #fff;border-radius:50%;width:37px;height:37px;background:#282244;font-weight:750;overflow:hidden}
+.coin+ .coin{margin-left:-8px;background:#185965}
+.coin img{width:100%;height:100%;display:block;background:white;object-fit:cover}
+.card{--x:50%;--y:50%;--rx:0deg;--ry:0deg;--lift:0px;--angle:116deg}
+.foil{position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;mix-blend-mode:screen;
+background:radial-gradient(ellipse 50% 40% at var(--x) var(--y),#fff9,transparent 72%),
+repeating-linear-gradient(var(--angle),#ff489300 0%,#ff489375 8%,#ffca536e 12%,#71ffcf70 17%,#55baff77 21%,#d465ff77 26%,transparent 33%,transparent 48%);
+background-size:100% 100%,220% 220%;background-position:center,var(--x) var(--y)}
+.foil:after{content:"";position:absolute;inset:0;
+background:radial-gradient(circle,#fffd 0 .7px,transparent 1px) 0 0/13px 17px,radial-gradient(circle,#fff9 0 .6px,transparent 1px) 3px 5px/9px 11px,repeating-linear-gradient(123deg,#ffffff22 0 1px,transparent 1px 4px);
+mask-image:radial-gradient(ellipse at var(--x) var(--y),black,transparent 66%)}
+.pair,.rates,.line{position:relative;z-index:1}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine){
+.card{transition:transform .32s ease,box-shadow .32s ease;transform:perspective(950px) translateY(var(--lift)) rotateX(var(--rx)) rotateY(var(--ry))}
+.foil{transition:opacity .24s}
+.card.lit{--lift:-5px;transition:transform .09s ease-out;box-shadow:inset 0 0 0 1px #fffd,0 20px 45px #0005,0 0 30px color-mix(in srgb,var(--a) 22%,transparent)}
+.lit .foil{opacity:.88}
+}
+@media(max-width:400px){.coin{width:32px;height:32px}}
 @media print{body,.card{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card{break-inside:avoid}}
 </style>
 </head>
@@ -82,7 +102,33 @@ h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;marg
 {{range .R.Findings}}<p>{{.ID}} · {{.Status}} · Activation {{.Activation}}</p>{{end}}</details>
 {{end}}
 <details><summary>Raw JSON</summary><pre>{{.Data}}</pre></details>
-</article></main></body></html>
+</article></main>
+{{if .R.Snapshot}}<script>
+const motion = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+for (const card of document.querySelectorAll('.card')) {
+  const reset = () => {
+    card.classList.remove('lit');
+    card.style.removeProperty('--rx');
+    card.style.removeProperty('--ry');
+  };
+  card.addEventListener('pointermove', event => {
+    if (!motion.matches || event.pointerType === 'touch') return;
+    const box = card.getBoundingClientRect();
+    const clamp = value => Math.min(1,Math.max(0,value));
+    const x = clamp((event.clientX-box.left)/box.width);
+    const y = clamp((event.clientY-box.top)/box.height);
+    card.style.setProperty('--x', x*100+'%');
+    card.style.setProperty('--y', y*100+'%');
+    card.style.setProperty('--angle', 108+28*x-12*y+'deg');
+    card.style.setProperty('--rx', (0.5-y)*12+'deg');
+    card.style.setProperty('--ry', (x-0.5)*14+'deg');
+    card.classList.add('lit');
+  });
+  card.addEventListener('pointerleave',reset);
+  card.addEventListener('pointercancel',reset);
+}
+</script>{{end}}
+</body></html>
 
 {{define "deck"}}
 {{$token := or .Symbol (short .Address)}}
@@ -92,7 +138,9 @@ h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;marg
 {{$measured := and .Fees .Fees.Rates}}
 <div class="card {{palette .}}">
 <div class="line"><span>V2 / {{serial $i}}</span><span class="badge {{if $measured}}ok{{end}}">{{if $measured}}Measured{{else if .Fees}}Unknown{{else}}Not measured{{end}}</span></div>
-<h2 title="{{.Quote}}">{{$token}} / {{short .Symbol}}{{if eq .Symbol $token}} <small>{{short .Quote}}</small>{{end}}</h2>
+<div class="pair"><h2 title="{{.Quote}}">{{$token}} / {{short .Symbol}}{{if eq .Symbol $token}} <small>{{short .Quote}}</small>{{end}}</h2>
+<div class="coins">{{template "coin" (icon $.Address $token)}}{{template "coin" (icon .Quote .Symbol)}}</div></div>
+<div class="foil" aria-hidden="true"></div>
 <svg class="art" viewBox="0 0 320 226" aria-hidden="true" fill="none" stroke="white">
 <g opacity=".45" stroke-width=".75"><circle cx="160" cy="113" r="104" stroke-dasharray="1 5"/>
 <path d="M16 113h35m218 0h35M30 24h10m-5-5v10m245 173h10m-5-5v10"/></g>
@@ -112,3 +160,5 @@ h2{font-size:clamp(21px,2.15vw,26px);line-height:1.15;letter-spacing:-.04em;marg
 </div>
 {{end}}</div>{{end}}
 {{end}}
+
+{{define "coin"}}<span class="coin" title="{{.Symbol}} · {{.Address}}">{{if .Image}}<img src="{{.Image}}" alt="{{.Symbol}}" width="33" height="33">{{else}}{{.Initial}}{{end}}</span>{{end}}
