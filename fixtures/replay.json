@@ -1,0 +1,205 @@
+{
+  "Version": 1,
+  "Paths": [
+    [
+      {
+        "Action": "sell",
+        "Subject": "pair",
+        "Line": 1,
+        "Amount": 100
+      },
+      {
+        "Action": "pool_debit",
+        "Subject": "pair",
+        "Line": 2,
+        "Amount": 30
+      },
+      {
+        "Action": "burn_credit",
+        "Subject": "pair",
+        "Line": 3,
+        "Amount": 30
+      },
+      {
+        "Action": "sync",
+        "Subject": "pair",
+        "Line": 4,
+        "Amount": 0
+      },
+      {
+        "Action": "seller_debit",
+        "Subject": "pair",
+        "Line": 5,
+        "Amount": 100
+      },
+      {
+        "Action": "pool_credit",
+        "Subject": "pair",
+        "Line": 6,
+        "Amount": 100
+      }
+    ],
+    [
+      {
+        "Action": "authorized_fee_write",
+        "Subject": "tax",
+        "Line": 11,
+        "Amount": 12000
+      },
+      {
+        "Action": "aggregate_cap_absent",
+        "Subject": "tax",
+        "Line": 12,
+        "Amount": 0
+      },
+      {
+        "Action": "transfer_fee_read",
+        "Subject": "tax",
+        "Line": 13,
+        "Amount": 12000
+      }
+    ],
+    [
+      {
+        "Action": "sell",
+        "Subject": "blacklist",
+        "Line": 21,
+        "Amount": 0
+      },
+      {
+        "Action": "policy_guard",
+        "Subject": "blacklist",
+        "Line": 22,
+        "Amount": 0,
+        "Value": "denied"
+      },
+      {
+        "Action": "policy_revert",
+        "Subject": "blacklist",
+        "Line": 23,
+        "Amount": 0,
+        "Value": "denied"
+      }
+    ],
+    [
+      {
+        "Action": "external_entry",
+        "Subject": "treasurer",
+        "Line": 31,
+        "Amount": 0
+      },
+      {
+        "Action": "role_check",
+        "Subject": "treasurer",
+        "Line": 32,
+        "Amount": 0,
+        "Value": "allowed"
+      },
+      {
+        "Action": "contract_asset_out",
+        "Subject": "treasurer",
+        "Line": 33,
+        "Amount": 12
+      }
+    ],
+    [
+      {
+        "Action": "constructor",
+        "Subject": "creator",
+        "Line": 41,
+        "Amount": 0,
+        "Value": "alice"
+      },
+      {
+        "Action": "spender",
+        "Subject": "creator",
+        "Line": 42,
+        "Amount": 0,
+        "Value": "alice"
+      },
+      {
+        "Action": "contract_approval",
+        "Subject": "creator",
+        "Line": 43,
+        "Amount": 0,
+        "Value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    ],
+    [
+      {
+        "Action": "add_lp_ledger_credit",
+        "Subject": "ledger",
+        "Line": 51,
+        "Amount": 8
+      },
+      {
+        "Action": "remove_lp_ledger_check",
+        "Subject": "ledger",
+        "Line": 52,
+        "Amount": 8
+      },
+      {
+        "Action": "pair_transfer_gate",
+        "Subject": "ledger",
+        "Line": 53,
+        "Amount": 0,
+        "Value": "ledger_required"
+      }
+    ],
+    [
+      {
+        "Action": "role_granted",
+        "Subject": "operator",
+        "Line": 61,
+        "Amount": 0,
+        "Value": "operator"
+      },
+      {
+        "Action": "owner_renounced",
+        "Subject": "operator",
+        "Line": 62,
+        "Amount": 0,
+        "Value": "zero"
+      },
+      {
+        "Action": "role_action_succeeded",
+        "Subject": "operator",
+        "Line": 63,
+        "Amount": 0,
+        "Value": "operator"
+      }
+    ],
+    [
+      {
+        "Action": "fee_collected",
+        "Subject": "rewards",
+        "Line": 71,
+        "Amount": 50
+      },
+      {
+        "Action": "swap_to_stable",
+        "Subject": "rewards",
+        "Line": 72,
+        "Amount": 30
+      },
+      {
+        "Action": "threshold",
+        "Subject": "rewards",
+        "Line": 73,
+        "Amount": 20
+      },
+      {
+        "Action": "lp_balance_read",
+        "Subject": "rewards",
+        "Line": 74,
+        "Amount": 8
+      },
+      {
+        "Action": "stable_payout",
+        "Subject": "rewards",
+        "Line": 75,
+        "Amount": 4
+      }
+    ]
+  ]
+}

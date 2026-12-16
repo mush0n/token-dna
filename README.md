@@ -1,6 +1,14 @@
 # TokenDNA
 
-TokenDNA traces balance changes in Solidity source code to detect a specific token behavior called **pool burn on sell**.
+TokenDNA reads BSC token and pool balances, traces a **pool burn on sell** pattern in local Solidity, and replays eight behavior rules against synthetic observations.
+
+| Input | Evidence | Supported findings |
+|---|---|---|
+| BSC token address | Pinned bytecode, source metadata, supply, V2 pair, balances and reserves | Snapshot only. All eight behaviors remain unknown. |
+| Trusted Solidity file | Compiler AST, line numbers and call paths | Pool burn only |
+| Synthetic JSON replay | Ordered observations from a test scenario | Eight fixture rules |
+
+These modes run independently. A replay result cannot establish behavior for a deployed address.
 
 ## Motivation
 
@@ -63,61 +71,89 @@ The [Go rule](main.go) looks for the following sequence.
 
 The [TypeScript extractor](analyzer.mts) follows declaration IDs, so renaming a helper or variable preserves the match. In the pool fixture, `Path: [10, 12]` traces the branch on line 10 to the helper call on line 12. `Line: 19` identifies the debit inside that helper. `Src` records the byte offset, byte length and source file index.
 
-## Feature roadmap
+## Feature map
 
-Green shows features available locally. Gray shows planned work.
+Green nodes run locally today. Gray nodes show planned work. The Solidity flow above is one of three inputs.
 
 ```mermaid
 flowchart LR
-    subgraph Input[Collection]
-      A[Local Solidity source]
-      B[BSC address] --> C[Verified source and bytecode at a pinned block]
-    end
-    subgraph Analysis[Analysis]
-      D[AST and call paths] --> E[Pool burn detection]
-      D --> F[Tax rules, sell restrictions and admin privileges]
-      C --> G[V2 pair verification and state snapshot]
-      G --> H[Anvil fork and execution traces]
-    end
-    A --> D
-    C --> D
-    E --> I[JSON report with evidence]
-    I --> J[Token fingerprints and family similarity]
-    F --> J
-    H --> J
-    J --> K[PostgreSQL · scan history]
-    L[PairCreated events and chain reorganizations] --> M[Job queue and workers]
-    M --> B
-    K --> N[Dashboard and watchlist]
-    N --> O[Change alerts via SSE or webhooks]
+    A[BSC address] --> B[Chain ID and block hash]
+    B --> C[Code hash and source metadata]
+    B --> D[V2 factory and pair checks]
+    D --> E[Supply, pool balance and reserve]
+    F[Local Solidity] --> G[AST and pool burn rule]
+    H[Synthetic observations] --> I[Eight replay rules]
+    C --> J[JSON or HTML report]
+    E --> J
+    G --> J
+    I --> J
+    J --> K[PostgreSQL history]
+    K --> L[Dashboard and watchlist]
+    L --> M[Change alerts]
+    N[PairCreated events] --> O[Worker queue]
+    O --> A
     classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
-    class A,D,E,I live
-    class B,C,F,G,H,J,K,L,M,N,O future
+    class A,B,C,D,E,F,G,H,I,J live
+    class K,L,M,N,O future
 ```
 
 ## Quick start
 
-Use Go 1.23+ and Node.js 22.18+ or 24. Run these commands from the repository root. If `GOROOT` points to an older Go installation, run `unset GOROOT` in the current shell first.
+Use Go 1.23+ and Node.js 22.18+ or 24. Run from the repository root. If `GOROOT` points to an older Go installation, run `unset GOROOT` first.
 
 ```sh
 npm ci --ignore-scripts
-go test -count=1 ./...
+go test -race -count=1 ./...
 go run . fixtures/Pool.sol
+go run . replay fixtures/replay.json
+go run . -html replay fixtures/replay.json > /tmp/token-dna.html
+go run . bsc 0x55d398326f99059ff775485246999027b3197955
 go run . serve
 ```
 
-In a second terminal, submit the wallet fixture from the repository root.
+The last command starts a loopback server. From another terminal, try the following requests. Append `?format=html` for HTML instead of JSON.
 
 ```sh
-curl -H 'Content-Type: application/octet-stream' \
+curl -fsS -H 'Content-Type: application/octet-stream' \
   --data-binary @fixtures/Wallet.sol http://127.0.0.1:18761/v1/scans
+curl -fsS -H 'Content-Type: application/json' \
+  --data-binary @fixtures/replay.json http://127.0.0.1:18761/v1/replays
+curl -fsS http://127.0.0.1:18761/v1/bsc/0x55d398326f99059ff775485246999027b3197955
 ```
 
-## Scope and limitations
+The report envelope now nests the original Solidity result under `Source`. Clients using top-level `Status` should read `Source.Status` or select an ID from `Findings`. The server accepts one request at a time and returns 429 when busy. Local inputs are limited to 256 KiB.
 
-Use trusted local source files only. The API listens on loopback and handles one request at a time. The Node.js process has a heap limit and runs without an operating system sandbox.
+## BSC snapshots
 
-- **DETECTED** means the source matches the accounting pattern. The rule treats the recipient of `sync()` as a potential pool. It cannot verify the factory, prove branch reachability or confirm live activity. A contract that mimics a pool can trigger a match.
-- **UNKNOWN** covers unmatched patterns, unsupported code and analysis errors. It gives no assurance of safety. Activation stays unknown until runtime evidence is available.
-- The current rule handles a simple `transfer` in one contract with one sell branch and a constant burn rate. It can miss other implementations. The analyzer does not yet support `transferFrom`, imports, inheritance, modifiers, proxies or full control-flow analysis.
+The [collector](bsc.go) uses a [BNB Chain public endpoint](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) by default. Set `BSC_RPC_URL` to change providers. The provider sees the requested addresses. The collector also sends the token address to [Sourcify](https://sourcify.dev/) for public source metadata. No wallet or signing key is needed.
+
+1. Check chain ID 56. Pin the block 15 heights behind the head. Reject empty code or a changed block hash.
+2. Query PancakeSwap V2 for the token and WBNB. Override WBNB with `-quote 0x...` before `bsc`, or use the HTTP query parameter `quote`. A verified pair must return the expected factory and both tokens in sorted order.
+3. Read total supply, the pair's token balance and the corresponding reserve at that height. Values are raw decimal strings. An empty string indicates missing data. A zero factory result means `ABSENT` for this quote only. Failed pair checks yield `UNKNOWN`.
+4. Attach Sourcify metadata only if chain, address and runtime bytes agree with the snapshot. Preserve the upstream match grade. A null `Verification` means no usable match. The source digest covers the JSON-encoded map of file names to content objects. Remote Solidity is never executed or compiled.
+
+A balance and a reserve measured at a single height cannot establish which transfers occurred. The BSC mode leaves the behavior fingerprint at `????????`.
+
+## Replay rules
+
+[The example replay](fixtures/replay.json) contains eight independent synthetic scenarios. Each path must match one complete sequence in [rules.go](rules.go). Every observation in a path shares a subject and has a positive synthetic line number. The producer supplies semantic observations, including assertions about authorization and caps. The evaluator does not independently establish those assertions.
+
+| Fingerprint position | Rule | Evidence required in a single scenario |
+|---|---|---|
+| 1 | POOL_BURN_ON_SELL | Equal pool debit and burn credit before sync, followed by matching seller debit and pool credit |
+| 2 | UNBOUNDED_TAX | Authorized write above 10,000 basis points, explicit absence of an aggregate cap and the same transfer fee read |
+| 3 | SELL_RESTRICTION | A denied sale policy followed by a matching rejection |
+| 4 | ASSET_WITHDRAW_PRIVILEGE | External entry, successful role check and positive asset outflow |
+| 5 | DEPLOYER_APPROVAL | Constructor actor equals the spender and the approval equals the maximum uint256 |
+| 6 | CUSTOM_LP_ACCOUNTING | Matching LP credit and removal check with a required ledger gate on pair transfers |
+| 7 | PERSISTENT_PRIVILEGE | A granted role succeeds after ownership changes to the zero address |
+| 8 | LP_DIVIDEND | Positive fee, stablecoin proceeds meeting the threshold, positive LP balance and payout within proceeds |
+
+A `1` means a pattern matched. A `?` means insufficient evidence. The synthetic example produces `11111111`. The fingerprint is a coverage summary, not a risk score. Activation remains unknown in every mode.
+
+## Local source limitations
+
+Use trusted local source files only. Node runs with a heap limit and no operating system sandbox. The rule treats the recipient of `sync()` as a potential pool. It cannot prove branch reachability or confirm live activity. A contract that mimics a pool can trigger a match.
+
+The extractor handles a simple `transfer` in one contract with one sell branch and a constant burn rate. It can miss other implementations. It does not support `transferFrom`, imports, inheritance, modifiers, proxies or full control-flow analysis. An unknown result gives no assurance of safety.
