@@ -1,0 +1,16 @@
+{
+  "name": "token-dna",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "go test ./..."
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "solc": "0.8.39"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  }
+}
