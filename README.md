@@ -1,14 +1,121 @@
 # TokenDNA
 
-TokenDNA reads BSC token and pool balances, traces a **pool burn on sell** pattern in local Solidity, and replays eight behavior rules against synthetic observations.
+**Does the same token charge different fees across PancakeSwap V2 pools?** Paste one BSC token address into the Go web app. TokenDNA finds candidate pools, verifies them on-chain and compares buy, sell and wallet transfer fees at one block.
 
-## Fee checker
+[Run locally](#run-locally) · [Architecture](#architecture) · [Request sequence](#request-sequence) · [Read results](#read-results) · [Pair index](#historical-pair-index) · [Development](#development)
 
-Run `go run . serve` and open [TokenDNA](http://127.0.0.1:18761/). The Go server renders the page and serves the API. The default BIB example is a saved fork result. The three failure examples use simulated tokens.
+## Run locally
 
-To check a token on a local BSC fork, start `python3 tests/e2e/bsc_fork.py --serve` instead. See the [fork setup](tests/e2e/README.md). Paste a token address and select **Check fees** to compare PancakeSwap V2 pairs. Unresolved pairs have no confirmed fee measurement.
+Run commands from the repository root with **Go 1.23+**. Choose one server below. Both listen on [127.0.0.1:18761](http://127.0.0.1:18761/). Stop the current server with Ctrl+C before switching.
 
-For an existing fork, set `BSC_RPC_URL` and `BSC_TOKEN_VALIDATOR` before starting the Go server.
+### 1. Explore recorded examples
+
+```sh
+go run . serve
+```
+
+Open [BIB](http://127.0.0.1:18761/?demo=bib) for a saved fork result, or try [Buy failed](http://127.0.0.1:18761/?demo=buy), [Sell failed](http://127.0.0.1:18761/?demo=sell) and [Transfer failed](http://127.0.0.1:18761/?demo=transfer) for simulated failure cases. These examples work without Node.js, PostgreSQL or a validator.
+
+### 2. Check a token on a local BSC fork
+
+Install Python 3.9+, Foundry (Anvil, Forge and Cast) and cache Solidity 0.8.18 for the offline build. Place the Fee Detector checkout at `../erc20-fee-on-transfer-detector` or set `FEE_DETECTOR_DIR` to its absolute path.
+
+```sh
+git -C "${FEE_DETECTOR_DIR:-../erc20-fee-on-transfer-detector}" submodule update --init --recursive
+python3 tests/e2e/bsc_fork.py --serve
+```
+
+The [runner](tests/e2e/README.md) forks BSC, deploys TokenValidator **only to Anvil**, mines 15 blocks and starts the Go server. No wallet or mainnet deployment is required. Set `BSC_FORK_URL` to override the public upstream or `BSC_FORK_BLOCK` to reproduce a specific height.
+
+1. Open the [fee checker](http://127.0.0.1:18761/). The initial cards still show a recorded example.
+2. Paste `0x3CB20d96E866D128BC469a6e66505d46D7F9BaBa` (BIB) and select **Check fees** to run a new comparison.
+3. Check the measured count and coverage before comparing cards. Results can change with the fork height and RPC availability.
+
+For JSON, leave the server running and use a second terminal.
+
+```sh
+TOKEN=0x3CB20d96E866D128BC469a6e66505d46D7F9BaBa
+curl -fsS "http://127.0.0.1:18761/v1/bsc/$TOKEN/compare?amount=10000"
+```
+
+Already running a fork? Set `BSC_RPC_URL` to its RPC endpoint and `BSC_TOKEN_VALIDATOR` to the validator address on that fork, then run `go run . serve`. The Python runner sets these variables only for its child process.
+
+## Architecture
+
+The browser submits an HTML form. The Go server renders the cards with `html/template`. The CLI and JSON API call the same [application code](internal/app/). Python manages the disposable fork. Node.js is used only for local Solidity analysis.
+
+```mermaid
+flowchart TD
+    Web[Browser] --> HTTP[Go HTTP server]
+    API[API client] --> HTTP
+    HTTP --> App[internal/app]
+    CLI[Go CLI] --> App
+    App --> BSC[internal/bsc · snapshot and comparison]
+    BSC --> Discovery[internal/discovery · recent logs]
+    BSC --> Index[internal/indexer · historical lookup]
+    Index --> DB[(PostgreSQL · optional)]
+    Worker[Go backfill command] --> DB
+    Worker --> History[BSC historical RPC]
+    BSC --> Fees[internal/fees · validator adapter]
+    Discovery --> RPC[Anvil · BSC fork]
+    BSC -->|Factory and pool reads| RPC
+    Fees -->|eth_call| Validator[TokenValidator on Anvil]
+    RPC -->|Fetch state on demand| Upstream[BSC upstream RPC]
+    App --> Analysis[internal/analysis · source or replay]
+    Analysis -->|Solidity only| AST[Node.js and solc-js]
+    App --> Report[internal/report · HTML or JSON]
+```
+
+The [package map](docs/architecture.md) describes the code boundaries. PostgreSQL stores pair creation events and checkpoints. Each comparison reads current measurements at its pinned block.
+
+## Request sequence
+
+A V2 factory needs **two** token addresses for `getPair`. To start with just BIB, TokenDNA searches both token positions in `PairCreated` events and adds common counterpart tokens such as USDT. It then asks the factory to verify each combination.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Go as Go fee checker
+    participant DB as PostgreSQL
+    participant RPC as Anvil RPC
+    participant V as TokenValidator
+    User->>Go: Check fees for BIB
+    Go->>RPC: Check chain 56, pin block and read token metadata
+    opt Historical index configured
+        Go->>DB: Look up BIB as token0 or token1
+        DB-->>Go: Candidate pairs and checkpoint
+    end
+    opt Recent window has uncovered blocks
+        Go->>RPC: Scan PairCreated in both positions
+    end
+    Go->>Go: Merge and deduplicate with fallback tokens
+    loop Each candidate at the pinned block
+        Go->>RPC: getPair and verify factory, token0 and token1
+        alt Verified pool
+            Go->>RPC: eth_call with the same raw amount
+            RPC->>V: validateV2ByPool
+            V-->>RPC: Rates or failure codes
+            RPC-->>Go: Encoded result or call error
+        else Missing or unverifiable pool
+            Go->>Go: Record ABSENT or UNKNOWN
+        end
+    end
+    Go->>RPC: Recheck pinned block hash
+    Go-->>User: Pair cards, fee spreads and coverage
+```
+
+## Read results
+
+In **BIB / USDT**, BIB is the token being tested. USDT is the other asset in the pool. Buy measures BIB received from the pool, sell measures BIB sent back to the pool, and transfer measures BIB sent to a reference address.
+
+| Card value | Meaning |
+|---|---|
+| 0.00% | The probe succeeded and measured zero fee for that leg. |
+| Failed | The validator attempted the transfer and reported failure. |
+| — | The validator skipped this leg, for example after a failed buy. |
+| Unresolved | The pair lacks a complete measurement and is excluded from spreads. |
+
+For example, if two pools show 2% and 5% sell fees and a third fails, the sell spread is **3 percentage points (300 bps)**. The failed pool stays unresolved. Only complete results count toward `SAME` or `DIFFERENT`. A matching result can still have partial discovery coverage.
 
 ## Analysis modes
 
@@ -24,9 +131,12 @@ See [Project structure and integration plan](docs/architecture.md) for package b
 
 ## Historical pair index
 
-[Set up PostgreSQL and resume a factory backfill](docs/indexer.md). The command `go run . backfill` starts at PancakeSwap V2 deployment on a fresh index. Set `TOKENDNA_DATABASE_URL` in the CLI or server environment to include indexed pairs in comparisons.
+For older pools, run the optional backfill separately. It reads factory events from block **6,809,737** on a fresh index, commits each batch and its next block together, and exits at a fixed target. Rerun to resume or catch up. A saved checkpoint can leave a gap before the recent scan window.
 
-## Compare PancakeSwap V2 fees across pairs
+
+[Set up PostgreSQL and resume a factory backfill](docs/indexer.md). After database setup, run `go run . backfill -chunk 1000` with a historical log provider. Set `TOKENDNA_DATABASE_URL` in the CLI or server environment to include indexed pairs in comparisons.
+
+## CLI and discovery settings
 
 Supply one token address. The [local Anvil runner](tests/e2e/README.md) forks BSC, deploys TokenValidator locally, produces a report and shuts down. It requires the Fee Detector checkout and Foundry. Omit `--html` for JSON.
 
@@ -91,7 +201,7 @@ sequenceDiagram
 
 In these fixtures, a burn transfers tokens to a burn address. Total supply stays unchanged.
 
-## Current architecture
+## Solidity analysis sequence
 
 ```mermaid
 flowchart TD
@@ -119,46 +229,17 @@ The [Go rule](internal/analysis/source.go) looks for the following sequence.
 
 The [TypeScript extractor](analyzer/extract.mts) follows declaration IDs, so renaming a helper or variable preserves the match. In the pool fixture, `Path: [10, 12]` traces the branch on line 10 to the helper call on line 12. `Line: 19` identifies the debit inside that helper. `Src` records the byte offset, byte length and source file index.
 
-## Feature map
+## Development
 
-Green nodes run locally today. Gray nodes show planned work. The Solidity flow above is one of three inputs.
+Run `python3 tests/e2e/bsc_fork.py` with port 18761 free for the [fork integration suite](tests/e2e/README.md). It starts and stops its own server.
 
-```mermaid
-flowchart LR
-    A[BSC address] --> B[Chain ID and block hash]
-    B --> C[Code hash and source metadata]
-    B --> D[V2 factory and pair checks]
-    D --> E[Supply, pool balance and reserve]
-    F[Local Solidity] --> G[AST and pool burn rule]
-    H[Synthetic observations] --> I[Eight replay rules]
-    C --> J[JSON or HTML report]
-    D --> P[Optional TokenValidator V2 measurement]
-    P --> J
-    E --> J
-    G --> J
-    I --> J
-    J --> K[PostgreSQL history]
-    K --> L[Dashboard and watchlist]
-    L --> M[Change alerts]
-    B --> N[PairCreated event scan]
-    N --> D
-    N --> Q[PostgreSQL pair index]
-    Q --> D
-    N --> O[Worker queue]
-    O --> A
-    classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
-    classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
-    class A,B,C,D,E,F,G,H,I,J,P,N,Q live
-    class K,L,M,O future
-```
 
-## Quick start
-
-Use Go 1.23+ and Node.js 22.18+ or 24. Run from the repository root. If `GOROOT` points to an older Go installation, run `unset GOROOT` first.
+For the full test suite and Solidity analysis, use Go 1.23+ and Node.js 22.18+ or 24. Run from the repository root. If `GOROOT` points to an older Go installation, run `unset GOROOT` first.
 
 ```sh
 npm ci --ignore-scripts
 go test -race -count=1 ./...
+go vet ./...
 go run . fixtures/Pool.sol
 go run . replay fixtures/replay.json
 go run . -html replay fixtures/replay.json > /tmp/token-dna.html
@@ -176,7 +257,7 @@ curl -fsS -H 'Content-Type: application/json' \
 curl -fsS http://127.0.0.1:18761/v1/bsc/0x55d398326f99059ff775485246999027b3197955
 ```
 
-The report envelope now nests the original Solidity result under `Source`. Clients using top-level `Status` should read `Source.Status` or select an ID from `Findings`. The server accepts one request at a time and returns 429 when busy. Local inputs are limited to 256 KiB.
+The report envelope now nests the original Solidity result under `Source`. Clients using top-level `Status` should read `Source.Status` or select an ID from `Findings`. The API returns 429 when the shared analysis slot is busy. The web form displays a retry message. Local inputs are limited to 256 KiB.
 
 ## BSC snapshots
 
