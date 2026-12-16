@@ -49,6 +49,6 @@ flowchart TD
 ## Integration sequence
 
 1. **Implemented** — optional single-pair V2 probe, shared CLI and HTTP output, synthetic ABI tests and mocked RPC integration.
-2. **Next** — compare the adapter with Foundry fork fixtures using the same validator build, block, pool and raw amount. Record successful zero fees separately from failed transfers.
+2. **Verified on Anvil** — [BSC fork tests](../tests/e2e/README.md) compare the adapter with direct validator calls at the same block, pool and raw amount. The failure case checks that unavailable rates stay distinct from measured zeros.
 3. **Later** — add V3 pool resolution before enabling V3 probes. V4 and Infinity require pool IDs and singleton-specific accounting. Give each family a dedicated adapter when its pool identity and fixtures are available.
 4. **History** — persist measurements with chain ID, block hash, token, pool, validator, amount and adapter version. Add a worker only when scans need scheduling or retries outside a request.

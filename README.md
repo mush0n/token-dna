@@ -141,6 +141,8 @@ A balance and a reserve measured at a single height cannot establish which trans
 
 ## Optional Fee-on-Transfer measurement
 
+For a disposable local deployment, run the [Anvil BSC integration suite](tests/e2e/README.md).
+
 Set `BSC_TOKEN_VALIDATOR` to a trusted deployment of TokenValidator on chain 56 in the process running the CLI or server. No deployment address is bundled. Pass an explicit positive raw token amount to opt in.
 
 ```sh
