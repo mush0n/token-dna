@@ -1,93 +1,104 @@
 # TokenDNA
 
-**Khi bán 100 token, 30 token chuyển đến địa chỉ chết bị trừ từ ví nào?**
+TokenDNA traces balance changes in Solidity source code to detect a specific token behavior called **pool burn on sell**.
 
-Đó là câu hỏi khởi đầu từ cơ chế kiểu MEMEBTC trong bản thiết kế. Hai đoạn code có thể cùng ghi có 30 token cho địa chỉ chết và gọi `sync()`. Muốn phân biệt chúng, cần lần theo số dư bị trừ và thứ tự cập nhật pool.
+## Motivation
 
-Ví dụ dưới đây dùng [mẫu Solidity tự viết](fixtures/Pool.sol). Chưa có source gốc hoặc địa chỉ triển khai để kiểm chứng MEMEBTC. Các con số minh họa một nhánh kế toán, giả định đủ số dư và pool V2 hoạt động đúng.
+**When a seller transfers 100 tokens and 30 tokens go to a burn address, whose balance drops by 30?**
+
+The MEMEBTC example in the project blueprint inspired this question. Two contracts can both credit the burn address and call `sync()`. To tell them apart, TokenDNA checks which account pays for the burn and when the pool updates its reserves.
+
+The diagram uses a [synthetic Solidity fixture](fixtures/Pool.sol). The original MEMEBTC source and deployment address were unavailable for verification. The example assumes sufficient balances and a V2 pool that updates its reserves on `sync()`.
 
 ```mermaid
 sequenceDiagram
-    participant S as Người bán
-    participant T as Sổ số dư token
-    participant P as Pool V2
-    participant D as Địa chỉ chết
-    S->>T: Chuyển 100 đến pool
-    Note over T,P: Số dư token của pool ban đầu là 1.000
-    T->>T: Trừ của pool 100 × 3000 / 10000 = 30
-    T->>D: Ghi có 30
+    participant S as Seller
+    participant T as Token ledger
+    participant P as V2 pool
+    participant D as Burn address
+    S->>T: Transfer 100 tokens to the pool
+    Note over T,P: The pool starts with 1,000 tokens
+    T->>T: Debit the pool by 100 × 3000 / 10000 = 30
+    T->>D: Credit 30 tokens
     T->>P: sync()
-    Note over T,P: Dự trữ phía token ghi nhận 970
-    T->>T: Trừ 100 từ ví người bán
-    T->>P: Ghi có 100 vào số dư pool
-    Note over T,P: Số dư 1.070 trước bước swap
+    Note over T,P: The pool records a reserve of 970 tokens
+    T->>T: Debit the seller by 100 tokens
+    T->>P: Credit 100 tokens to the pool
+    Note over T,P: The pool holds 1,070 tokens before the swap
 ```
 
-| Mẫu | Ví bị trừ 30 | Số dư pool lúc sync | Sau khi nhận 100 | Kết quả |
+| Fixture | Who pays the 30 tokens? | Pool balance at sync | Pool balance after receiving 100 | Result |
 |---|---|---:|---:|---|
-| [Pool](fixtures/Pool.sol) | Pool | 970 | 1.070 | DETECTED |
-| [Wallet](fixtures/Wallet.sol) | Người bán, ngoài 100 đã chuyển | 1.000 | 1.100 | UNKNOWN |
-| [Plain](fixtures/Plain.sol) | Không có | Không gọi | 1.100 | UNKNOWN |
+| [Pool](fixtures/Pool.sol) | Pool | 970 | 1,070 | DETECTED |
+| [Wallet](fixtures/Wallet.sol) | Seller, on top of the 100 transferred | 1,000 | 1,100 | UNKNOWN |
+| [Plain](fixtures/Plain.sol) | No burn | No sync | 1,100 | UNKNOWN |
 
-Trong các mẫu này, burn nghĩa là chuyển đến địa chỉ chết. Code không cập nhật tổng cung.
+In these fixtures, a burn transfers tokens to a burn address. Total supply stays unchanged.
 
-## Kiến trúc đang chạy
+## Current architecture
 
 ```mermaid
 flowchart TD
-    A[CLI · file Solidity] --> C
-    B[POST /v1/scans · source thô] --> C
-    C[Go · giới hạn 256 KiB và băm SHA-256] --> D[Node.js · tiến trình riêng tối đa 12 giây]
-    D --> E[solc-js 0.8.39 · AST và ID khai báo]
-    E --> F[TypeScript · tìm ledger qua balanceOf]
-    F --> G[Theo transfer vào hàm nội bộ và ánh xạ tham số]
-    G --> H[JSON facts · phép ghi, lượng, sync, dòng và đường gọi]
-    H --> I{Go · khớp thứ tự và lượng?}
-    I -->|Có| J[DETECTED · tỷ lệ trong code]
-    I -->|Không| K[UNKNOWN]
-    E -->|Lỗi hoặc ngoài phạm vi| K
-    J --> L[Báo cáo JSON · activation UNKNOWN]
+    A[CLI · Solidity file] --> C
+    B[POST /v1/scans · raw source] --> C
+    C[Go · enforce 256 KiB limit and compute SHA-256] --> D[Node.js · child process with a 12-second timeout]
+    D --> E[solc-js 0.8.39 · AST and declaration IDs]
+    E --> F[TypeScript · identify the ledger through balanceOf]
+    F --> G[Trace internal calls from transfer and map arguments]
+    G --> H[JSON facts · writes, amounts, sync calls, lines and call paths]
+    H --> I{Go · do the order and amounts match?}
+    I -->|Yes| J[DETECTED · burn rate from source]
+    I -->|No| K[UNKNOWN]
+    E -->|Compiler error or unsupported code| K
+    J --> L[JSON report · activation UNKNOWN]
     K --> L
 ```
 
-[Go](main.go) kiểm tra đúng chuỗi điều kiện người nhận bằng biến địa chỉ → trừ người nhận → cộng địa chỉ chết cùng lượng → sync người nhận → trừ người gửi → cộng người nhận. [Extractor](analyzer.mts) theo ID khai báo nên đổi tên helper và biến vẫn giữ kết quả. Trong báo cáo, `Path: [10,12]` dẫn từ nhánh dòng 10 đến lời gọi dòng 12, `Line: 19` là phép trừ trong helper. `Src` lưu offset byte, độ dài và chỉ số file.
+The [Go rule](main.go) looks for the following sequence.
 
-## Bản đồ tính năng
+1. The contract checks whether the recipient matches a stored address.
+2. It debits the recipient and credits the burn address by the same amount.
+3. It calls `sync()` on the recipient.
+4. It debits the seller and credits the recipient with the full transfer amount.
 
-Xanh là phần đã chạy cục bộ. Xám là các bước dự kiến trong blueprint.
+The [TypeScript extractor](analyzer.mts) follows declaration IDs, so renaming a helper or variable preserves the match. In the pool fixture, `Path: [10, 12]` traces the branch on line 10 to the helper call on line 12. `Line: 19` identifies the debit inside that helper. `Src` records the byte offset, byte length and source file index.
+
+## Feature roadmap
+
+Green shows features available locally. Gray shows planned work.
 
 ```mermaid
 flowchart LR
-    subgraph Input[Thu thập]
-      A[Source local]
-      B[Địa chỉ BSC] --> C[Source verified và bytecode tại block cố định]
+    subgraph Input[Collection]
+      A[Local Solidity source]
+      B[BSC address] --> C[Verified source and bytecode at a pinned block]
     end
-    subgraph Analysis[Phân tích]
-      D[AST và đường gọi] --> E[Pool burn]
-      D --> F[Thuế, giới hạn bán, quyền quản trị và các rule khác]
-      C --> G[Xác minh V2 pair và snapshot]
-      G --> H[Anvil fork và trace]
+    subgraph Analysis[Analysis]
+      D[AST and call paths] --> E[Pool burn detection]
+      D --> F[Tax rules, sell restrictions and admin privileges]
+      C --> G[V2 pair verification and state snapshot]
+      G --> H[Anvil fork and execution traces]
     end
     A --> D
     C --> D
-    E --> I[JSON kèm bằng chứng]
-    I --> J[Fingerprint và so sánh họ token]
+    E --> I[JSON report with evidence]
+    I --> J[Token fingerprints and family similarity]
     F --> J
     H --> J
-    J --> K[PostgreSQL · lịch sử scan]
-    L[PairCreated và reorg] --> M[Hàng đợi và worker]
+    J --> K[PostgreSQL · scan history]
+    L[PairCreated events and chain reorganizations] --> M[Job queue and workers]
     M --> B
-    K --> N[Dashboard và watchlist]
-    N --> O[Cảnh báo thay đổi qua SSE hoặc webhook]
+    K --> N[Dashboard and watchlist]
+    N --> O[Change alerts via SSE or webhooks]
     classDef live fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef future fill:#e2e8f0,stroke:#64748b,color:#0f172a
     class A,D,E,I live
     class B,C,F,G,H,J,K,L,M,N,O future
 ```
 
-## Chạy thử
+## Quick start
 
-Go 1.23+ và Node.js 22.18+ hoặc 24. Chạy từ thư mục gốc. Nếu máy có GOROOT trỏ đến bản Go cũ, chạy `unset GOROOT` trong shell hiện tại.
+Use Go 1.23+ and Node.js 22.18+ or 24. Run these commands from the repository root. If `GOROOT` points to an older Go installation, run `unset GOROOT` in the current shell first.
 
 ```sh
 npm ci --ignore-scripts
@@ -96,15 +107,17 @@ go run . fixtures/Pool.sol
 go run . serve
 ```
 
-Từ terminal khác trong repo
+In a second terminal, submit the wallet fixture from the repository root.
 
 ```sh
 curl -H 'Content-Type: application/octet-stream' \
   --data-binary @fixtures/Wallet.sol http://127.0.0.1:18761/v1/scans
 ```
 
-## Phạm vi bản đầu
+## Scope and limitations
 
-Chỉ dùng với source local tin cậy. API xử lý một yêu cầu mỗi lần trên loopback. Tiến trình Node có giới hạn heap nhưng chưa có sandbox hệ điều hành.
+Use trusted local source files only. The API listens on loopback and handles one request at a time. The Node.js process has a heap limit and runs without an operating system sandbox.
 
-Rule giả định địa chỉ được so sánh và gọi sync là ứng viên pool. Chưa xác minh factory, khả năng chạy nhánh hay giao dịch thực tế. Chỉ hỗ trợ dạng transfer đơn giản trong một contract, một nhánh bán và tỷ lệ hằng số. Chưa hỗ trợ transferFrom, import, kế thừa, modifier, proxy hoặc phân tích đầy đủ luồng điều khiển. Có thể nhận nhầm hợp đồng giả lập pool hoặc bỏ sót biến thể khác. UNKNOWN cũng bao gồm trường hợp không khớp mẫu. Không dùng kết quả để kết luận an toàn.
+- **DETECTED** means the source matches the accounting pattern. The rule treats the recipient of `sync()` as a potential pool. It cannot verify the factory, prove branch reachability or confirm live activity. A contract that mimics a pool can trigger a match.
+- **UNKNOWN** covers unmatched patterns, unsupported code and analysis errors. It gives no assurance of safety. Activation stays unknown until runtime evidence is available.
+- The current rule handles a simple `transfer` in one contract with one sell branch and a constant burn rate. It can miss other implementations. The analyzer does not yet support `transferFrom`, imports, inheritance, modifiers, proxies or full control-flow analysis.
